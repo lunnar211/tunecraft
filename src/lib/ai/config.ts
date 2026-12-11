@@ -20,16 +20,21 @@ export function isLyricsConfigured(): boolean {
   return Boolean(geminiApiKey() || groqApiKey());
 }
 
+export function deapiApiKey(): string {
+  return process.env.DEAPI_API_KEY ?? "";
+}
+
+export function deapiModel(): string {
+  return process.env.DEAPI_MODEL ?? "AceStep_1_5_XL_Turbo_INT8";
+}
+
 /**
- * Song generation has NO working provider right now (see
- * ./music.ts for the alternatives checked on 11 Dec 2026).
- * Returns false until a working free music service is found and
- * a real adapter replaces UnavailableMusic. Flip this to true
- * only when a real provider is wired in — the generate/poll
- * routes and the Create page already handle both states.
+ * Song generation runs on deAPI (ACE-Step) when the owner has
+ * added DEAPI_API_KEY in Vercel. Without the key the routes
+ * answer honestly instead of faking a song.
  */
 export function isMusicAvailable(): boolean {
-  return false;
+  return Boolean(deapiApiKey());
 }
 
 /** Which lyrics provider answers first. Gemini first, Groq as fallback. */

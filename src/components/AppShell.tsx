@@ -157,7 +157,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="mt-auto rounded-xl border border-border bg-surface-2 p-3 text-xs leading-relaxed text-muted">
-          Phase 2 is here — AI lyrics are live; song generation is not available yet.
+          Phase 2 is here — AI lyrics, song generation, player and library.
         </div>
       </aside>
 

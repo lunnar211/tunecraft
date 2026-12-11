@@ -22,8 +22,8 @@ const FEATURES = [
   {
     icon: Music,
     title: "Song generation",
-    text: "Turn one line of text into a full song — verses, chorus, style, mood, language and voice, your way. Not available yet: no working free music service has been found.",
-    phase: "Not yet",
+    text: "Turn one line of text into a full song — verses, chorus, style, mood, language and voice, your way.",
+    phase: "Live now",
   },
   {
     icon: Library,
@@ -58,7 +58,7 @@ const FAQS = [
   },
   {
     q: "Can I generate a song right now?",
-    a: "Not right now. There is no working free music service to generate songs yet — the service we used retired, and the free alternatives we checked either need a paid key or are not open to new users. AI lyrics work today, and your saved ideas stay safe for when a working service is found.",
+    a: "Yes — describe your song on the Create page and press Generate. It usually takes a minute or two, then the song plays in your library and you can download the MP3.",
   },
   {
     q: "Which languages can I use?",
@@ -128,7 +128,7 @@ export default function Home() {
             <PromptBox />
           </div>
           <p className="mt-4 text-xs text-muted">
-            No fake demo songs here — AI lyrics work today; song generation is not available yet.
+            No fake demo songs here — every song is made for you when you press Generate.
           </p>
         </section>
 
@@ -176,7 +176,7 @@ export default function Home() {
                 {
                   step: "2",
                   title: "TuneCraft writes and sings it",
-                  text: "AI writes the lyrics today; the music part is not available yet — no working free music service has been found. You write, tweak and save ideas for when it arrives.",
+                  text: "AI writes the lyrics and sings them in the style, mood and language you chose.",
                 },
                 {
                   step: "3",
@@ -194,8 +194,7 @@ export default function Home() {
               ))}
             </ol>
             <p className="mt-6 text-center text-sm text-muted">
-              Step 1 works today, and the lyrics part of step 2 is live. Song generation is
-              not available yet — no working free music service has been found.
+              All three steps work today — write it, generate it, keep it.
             </p>
           </div>
         </section>

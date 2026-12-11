@@ -53,10 +53,8 @@ export async function POST(req: Request) {
     );
   }
 
-  // No working free music service exists yet (see
-  // src/lib/ai/music.ts), so no job can ever be running. Answer
-  // honestly before touching the database. The rest of this route
-  // is the wiring for the day a real provider plugs in.
+  // Without DEAPI_API_KEY no job can be running. Answer honestly
+  // before touching the database.
   if (!isMusicAvailable()) {
     return Response.json(
       { error: "unavailable", message: MUSIC_UNAVAILABLE_MESSAGE },
@@ -123,11 +121,10 @@ export async function POST(req: Request) {
   try {
     result = await provider.pollTask(song.providerTaskId);
   } catch (err) {
-    // The service itself is retired/unavailable: the job will
-    // never finish, so mark it failed honestly. Any other poll
-    // error is transient — leave the row queued and let the
-    // browser try again.
-    if (err instanceof MusicProviderError && err.status === 410) {
+    // A 402 (credit finished) will never finish: mark it failed
+    // honestly. Any other poll error is transient — leave the row
+    // queued and let the browser try again.
+    if (err instanceof MusicProviderError && err.status === 402) {
       const message = musicUnavailableMessage();
       await supabase
         .from("songs")
@@ -220,10 +217,7 @@ export async function POST(req: Request) {
 function providerErrorResponse(err: unknown): Response {
   if (err instanceof MusicProviderError) {
     return Response.json(
-      {
-        error: "service_unavailable",
-        message: musicUnavailableMessage(),
-      },
+      { error: "service_unavailable", message: err.message },
       { status: 503 },
     );
   }
