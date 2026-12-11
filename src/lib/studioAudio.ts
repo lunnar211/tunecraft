@@ -54,8 +54,9 @@ export function audioBufferToWav(buffer: AudioBuffer): Blob {
 
 /**
  * Convert a recording/upload into a small mono WAV the AI can
- * listen to: 22.05 kHz, at most `maxSeconds` (from the start).
- * 180 s ≈ 7.9 MB, under the server's 10 MB cap.
+ * listen to: 16 kHz, at most `maxSeconds` (from the start).
+ * 180 s ≈ 5.7 MB, under the server's 10 MB cap, and small
+ * enough for Gemini's free audio listening to answer in time.
  */
 export async function toAiWav(
   file: Blob,
@@ -63,7 +64,7 @@ export async function toAiWav(
 ): Promise<{ blob: Blob; seconds: number; trimmed: boolean }> {
   const decoded = await decodeAudioFile(file);
   const seconds = Math.min(decoded.duration, maxSeconds);
-  const sampleRate = 22050;
+  const sampleRate = 16000;
   const offline = new OfflineAudioContext(
     1,
     Math.ceil(seconds * sampleRate),

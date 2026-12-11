@@ -29,9 +29,10 @@ async function fetchWithTimeout(
   url: string,
   init: RequestInit,
   providerName: string,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } catch (err) {
@@ -116,6 +117,9 @@ async function geminiAudioPrompt(
       }),
     },
     "Gemini",
+    // Audio listening is slower than text; give it room (the
+    // route allows 120 s). MP3 answers fast, WAV can take a minute.
+    110_000,
   );
   if (!res.ok) {
     throw new AudioAiError(

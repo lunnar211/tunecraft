@@ -5,7 +5,7 @@ import { analyzeAudio, AudioAiError } from "@/lib/ai/audio";
 import { validateAudioFile } from "@/lib/audioUpload";
 import { MusicProviderError } from "@/lib/ai/music";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export async function POST(req: Request) {
   let form: FormData;
