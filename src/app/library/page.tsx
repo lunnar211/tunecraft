@@ -479,7 +479,38 @@ function LibraryContent() {
             No songs match that search or filter. Try a different word, or clear the filter.
           </p>
         ) : (
-          <ul className="mt-6 space-y-3">
+          <>
+          <div className="mt-6 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={!visible.some((song) => song.status === "ready" && (song.audioUrl || song.audioPath))}
+              onClick={() => {
+                const ready = visible.filter(
+                  (song) => song.status === "ready" && (song.audioUrl || song.audioPath),
+                );
+                if (ready.length > 0) playQueue(ready, 0);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-brand px-4 py-2.5 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Play className="h-4 w-4" aria-hidden /> Play all
+            </button>
+            <button
+              type="button"
+              disabled={!visible.some((song) => song.status === "ready" && (song.audioUrl || song.audioPath))}
+              onClick={() => {
+                const ready = visible.filter(
+                  (song) => song.status === "ready" && (song.audioUrl || song.audioPath),
+                );
+                if (ready.length > 0) {
+                  playQueue(ready, Math.floor(Math.random() * ready.length));
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-2.5 text-sm font-medium transition-colors duration-200 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Shuffle className="h-4 w-4" aria-hidden /> Shuffle
+            </button>
+          </div>
+          <ul className="mt-4 space-y-3">
             {visible.map((song, index) => {
               const isCurrent = currentSong?.id === song.id;
               const canDownload = Boolean(song.audioUrl || song.audioPath);
@@ -662,6 +693,7 @@ function LibraryContent() {
               );
             })}
           </ul>
+          </>
         )}
     </div>
   );

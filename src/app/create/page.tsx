@@ -248,11 +248,13 @@ function CreateForm() {
   }
 
   // Lyrics sent from /lyrics: prefill title + lyrics in Custom mode.
-  // Render adjustment (same pattern as the idea carry-over above):
-  // the state is settled before commit.
-  const [sendApplied, setSendApplied] = useState(false);
-  if (!sendApplied && typeof window !== "undefined") {
-    setSendApplied(true);
+  // Applied in an effect after mount — reading localStorage during
+  // the first render would mismatch the server HTML (hydration
+  // error #418) whenever a carry-over is waiting.
+  useEffect(() => {
+    // One-time restore after mount, in a frame callback so the
+    // first client render matches the server HTML exactly.
+    const frame = requestAnimationFrame(() => {
     try {
       const raw = localStorage.getItem(SEND_KEY);
       if (raw) {
@@ -265,7 +267,9 @@ function CreateForm() {
     } catch {
       // Corrupt carry-over — ignore it and keep the form empty.
     }
-  }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   // Poll the job every 5 seconds while it is unfinished.
   // Stops on ready/failed, and after 10 minutes (the job keeps
@@ -340,7 +344,6 @@ function CreateForm() {
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
     // Re-run when the job id or status changes; the timer is reset then.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job?.id, job?.status]);
 
   function buildInput(): SongGenerationInput | null {

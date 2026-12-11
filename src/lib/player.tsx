@@ -157,13 +157,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     stateRef.current = { queue, currentIndex, loop, shuffle, isPlaying };
   });
 
-  // Restore the queue + current song from the last session, during
-  // the first render (the repo's render-adjustment pattern — the
-  // state is settled before commit, so nothing flashes empty).
-  // Deliberately does NOT autoplay.
-  const [restored, setRestored] = useState(false);
-  if (!restored && typeof window !== "undefined") {
-    setRestored(true);
+  // Restore the queue + current song from the last session after
+  // mount. This must NOT happen during the first render: the
+  // server renders an empty player, so restoring synchronously on
+  // the client causes a React hydration mismatch (#418) for every
+  // returning user. Deliberately does NOT autoplay.
+  useEffect(() => {
+    // One-time restore after mount, in a frame callback so the
+    // first client render matches the server HTML exactly.
+    const frame = requestAnimationFrame(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -189,7 +191,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     } catch {
       // Corrupt storage — start with an empty queue.
     }
-  }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   // Reset the clock and error when the song changes (render
   // adjustment, settled before commit).
