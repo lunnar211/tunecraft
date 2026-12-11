@@ -30,7 +30,12 @@ import {
   subscribeSessionSongs,
   updateSessionSong,
 } from "@/lib/sessionSongs";
-import { downloadLrc, downloadLyricsTxt, downloadMp3 } from "@/lib/downloads";
+import {
+  audioExtension,
+  downloadLrc,
+  downloadLyricsTxt,
+  downloadMp3,
+} from "@/lib/downloads";
 
 type Filter = "all" | "favourites" | "ready";
 
@@ -426,7 +431,7 @@ function LibraryContent() {
                       className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface-2 px-3 py-2 text-xs font-medium transition-colors duration-200 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden />
-                      MP3
+                      {audioExtension(song).toUpperCase()}
                     </button>
                     <button
                       type="button"

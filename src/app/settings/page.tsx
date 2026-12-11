@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, Moon, Sun } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { InstallApp } from "@/components/InstallApp";
 import { SetupNotice } from "@/components/SetupNotice";
 import { useTheme } from "@/components/ThemeProvider";
 import { createClient } from "@/lib/supabase/client";
@@ -102,11 +103,22 @@ export default function SettingsPage() {
           )}
         </section>
 
+        <section className="mt-4 rounded-2xl border border-border bg-surface p-5 sm:p-6" aria-label="Install app">
+          <h2 className="font-display text-lg font-semibold">Install the app</h2>
+          <p className="mb-4 mt-1 text-sm text-muted">
+            TuneCraft works as an app on your phone — same songs, one tap
+            from your home screen.
+          </p>
+          <InstallApp />
+        </section>
+
         <section className="mt-4 rounded-2xl border border-border bg-surface p-5 sm:p-6" aria-label="About">
           <h2 className="font-display text-lg font-semibold">About</h2>
           <p className="mt-1 text-sm leading-relaxed text-muted">
-            TuneCraft — Phase 1. Design system, landing page, accounts and database. Song
-            generation, the lyrics writer, the player and the library arrive in Phase 2.
+            TuneCraft — craft your tune. AI song generation in many
+            languages, sing-it-yourself voice songs, lyrics writer,
+            library, downloads, and free music lessons with a playable
+            piano, beat maker and tuner.
           </p>
         </section>
       </div>

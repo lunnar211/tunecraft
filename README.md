@@ -2,12 +2,12 @@
 
 TuneCraft is an AI music studio. Write lyrics, generate songs, and sing in your own voice — all in one place. It works in Nepali, Hindi, English and more.
 
-This is **Phase 2**: AI lyrics writer (live with a key), player, library and MP3 download (built). Song generation is honestly **not available yet** — see below.
+**Phase 3 (11 Dec 2026): real song generation is live** — a free Hugging Face ACE-Step engine makes full songs from your idea and lyrics, turns your own singing into a produced song, and powers remix/fix-a-part editing. Plus a Learn section with playable piano, beat maker, tuner and ear training, and installable PWA app support. See "Phase 3" below.
 
-**Live site:** https://tunecraft-eycdntbf6-dipeshkarki8292-3476s-projects.vercel.app
+**Live site:** https://tunecraft-iota.vercel.app
 **Tech:** Next.js 16 + React 19 + TypeScript + Tailwind CSS v4, Supabase Auth, Framer Motion, lucide-react. Hosted on Vercel (free tier).
 
-> Note: `tunecraft.vercel.app` is a different site (a music shop) and is NOT this app. This app lives at the long URL above.
+> Note: `tunecraft.vercel.app` is a different site (a music shop) and is NOT this app. This app lives at `tunecraft-iota.vercel.app`.
 
 ## What is in Phase 1
 
@@ -29,19 +29,41 @@ This is **Phase 2**: AI lyrics writer (live with a key), player, library and MP3
 - **AI adapters**: one interface per provider (`src/lib/ai/lyrics.ts`, `src/lib/ai/music.ts`) so a provider can be swapped without rewriting the app. Daily limits: 5 songs/day signed in, 3/day as a guest.
 - **Database**: `supabase/migrations/0002_phase2.sql` adds song/lyrics columns and indexes. The private `songs` Storage bucket must still be created in the Supabase dashboard.
 
-### Song generation — not available yet (honest state)
+## Phase 3 (11 Dec 2026) — free song engine + musician tools
 
-The spec's music service, ACE-Step's cloud API (`api.acemusic.ai`), returns HTTP 410 "retired" on every task endpoint and new key sign-ups are paused. Free alternatives checked on 11 Dec 2026 and found unusable: Hugging Face (excluded by the owner for Phase 2 — HF voice work is a later phase; MusicGen is also instrumental-only and non-commercial), Riffusion API (private beta, key by email only), Mubert API (no free API tier), Pollinations audio (all music models paid-only; the old `acestep` model no longer exists), Boppy (website only, no public API), Suno/Udio/Soundraw/AIVA (paid, no free API). Full notes in `src/lib/ai/music.ts`.
+### Song generation — free Hugging Face ACE-Step engine
 
-So `/api/songs/generate` and `/api/songs/poll` return HTTP 503 `{"error": "unavailable", ...}` and the Create page shows that plainly and saves the idea. **No fake audio, no demo audio presented as AI output.** When a working free music service is found, replace `UnavailableMusic` in `src/lib/ai/music.ts` with a real adapter and flip `isMusicAvailable()` in `src/lib/ai/config.ts` — nothing else needs to change.
+Song generation runs on a free Hugging Face Space running ACE-Step 1.5 XL Turbo (`src/lib/ai/music.ts`, `HfSpaceMusic`). It needs one server-only env var: `HF_TOKEN` (a free Hugging Face access token, Read permission is enough). Optional `HF_SPACE_URL` overrides the Space if it ever moves. deAPI (`DEAPI_API_KEY`) stays wired as an automatic fallback when the free engine cannot start a song.
 
-## What is NOT in Phase 2 (honestly still to come)
+- **Create Pro**: genre + instrument chips (Madal, Sarangi, Bansuri, Panche Baja, Sitar, Erhu, Koto and 20+ more), mood, 36 vocal languages (Nepali, Hindi, Maithili, Bhojpuri, Newari, Tamang, Rai, Limbu and world languages), female/male/duet/choir/instrumental, tempo, key, 30–180s duration. Choices really go into the caption sent to the model.
+- **Voice — "Sing it, AI makes the song"** (`/voice`): record in the browser or upload MP3/WAV/M4A/OGG (max 10 MB). The engine re-performs your singing as a full produced song in your chosen style (Space `/cover`). Honest limit: this is not exact voice cloning or auto-tune of your raw recording — those come later. Includes a vocal warm-up / pitch practice tool (reference notes + live mic pitch).
+- **Song editing**: `POST /api/songs/remix` remixes an existing song into a new genre/instruments/language or repaints ("fixes") a chosen time range (Space `/repaint`). Results save as new songs.
+- **My Style presets**: save named style presets (genre + instruments + mood + voice + language) on the device, apply in one tap; an auto-suggested preset is built from your favourites. These are style presets, not voice personas.
+- **For You recommendations**: favourite genres/moods/instruments/languages are derived from your own songs and saved ideas on the device; suggested ideas prefill Create. No history → popular starter ideas, labelled as such.
+- **Explore**: a gallery of 12 curated style presets (Nepali folk wedding, dohori, lo-fi study, kids counting song, devotional morning, EDM party, jazz café, cinematic trailer…) that prefill Create.
+- **Downloads**: WAV songs download as `.wav` with the correct name (never mislabelled as MP3); lyrics TXT and LRC downloads stay.
+- **Daily limits**: guests 3 songs/day on the device, signed-in users 5/day. The free engine also has its own Hugging Face quota — if it is reached, the site says so plainly and asks you to try later. No fake songs, ever.
 
-- **Phase 3:** Upload your own music, recording, mixer, all export formats, PWA.
-- **Phase 4:** Voice consent check and singing in your own voice (Hugging Face Demucs / Seed-VC).
-- **Phase 5:** Section editing, sharing, Explore page, polish, testing on a real Android phone.
+### Learn (`/learn`) — free music lessons + tools
 
-There are no demo or sample songs, because no real songs have been generated yet. We do not show fake audio.
+Original simple-English lessons: notes & octaves (Sa Re Ga Ma Pa Dha Ni Sa), scales, chords, rhythm & tempo, song structure, Nepali instruments guide (madal, sarangi, bansuri, harmonium, panche baja, tungna), lyric writing, and how AI song generation works. Working client-side tools (WebAudio, no audio files):
+
+- Playable 2-octave piano (touch, mouse, computer keys)
+- Metronome (BPM slider, tap tempo, 2/4 · 3/4 · 4/4 · 6/8)
+- Chord finder (8 chord types) + scale explorer (7 scales), highlighted on the piano
+- Beat maker: 16-step sequencer, synthesized kick/snare/hat/clap, Pop/Hip-Hop/EDM/Dohori/Bhajan presets
+- Instrument tuner: mic pitch detection with cents needle + Guitar/Ukulele/Violin/Bansuri reference tones
+- Ear training game: guess the interval, score + streak
+
+### PWA app
+
+TuneCraft is installable on Android and iOS home screens (`src/app/manifest.ts`, 192/512 + maskable + Apple touch icons generated from the logo). It is **manifest-only, no service worker** — the site always loads fresh, so nobody gets stuck on a stale cached version. Settings has an "Install the app" section (real install button where the browser offers one, instructions otherwise).
+
+### Honest limits (still to come)
+
+- No stem separation yet. No true voice cloning or auto-tune yet.
+- Free daily generation depends on the Hugging Face quota.
+- Signed-in song storage needs the Supabase project + private `songs` bucket (setup below); guests' songs live on their device.
 
 ## Setup — do these 5 steps
 
@@ -73,8 +95,11 @@ In Vercel, open your project → **Settings** → **Environment Variables**, and
 | `GEMINI_API_KEY` | Google AI Studio → https://aistudio.google.com/api-keys (free tier; makes AI lyrics work) |
 | `GROQ_API_KEY` | Groq console → https://console.groq.com/keys (free tier; lyrics fallback if Gemini fails) |
 | `GEMINI_MODEL` | Model name, e.g. `gemini-3.8-flash` (optional — this is the default) |
+| `HF_TOKEN` | Hugging Face → Settings → Access Tokens → create a **Read** token (free; makes song generation work) |
+| `HF_SPACE_URL` | Optional — only if the ACE-Step Space moves (default is built in) |
+| `DEAPI_API_KEY` | Optional fallback music provider (deapi.ai) |
 
-There is NO music-service key to add: song generation has no working free provider yet (see above), so do not add any `ACE_STEP_API_KEY`.
+`HF_TOKEN` is the one key that turns song generation on. Without it (and without `DEAPI_API_KEY`) the Create page shows an honest setup notice and saves your idea — it never fakes a song.
 
 The old name for the publishable key was `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Use the new publishable key — Supabase is removing the old keys.
 

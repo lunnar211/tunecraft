@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Noto_Sans_Devanagari, Sora } from "next/font/google";
 import "./globals.css";
 import { BRAND } from "@/lib/brand";
@@ -25,7 +25,21 @@ const notoDevanagari = Noto_Sans_Devanagari({
 export const metadata: Metadata = {
   title: `${BRAND.name} — ${BRAND.tagline}`,
   description: BRAND.description,
-  icons: { icon: "/logo.svg" },
+  icons: {
+    icon: "/logo.svg",
+    apple: "/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: BRAND.name,
+    statusBarStyle: "black-translucent",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#0b0b12",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

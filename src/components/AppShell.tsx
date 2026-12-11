@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Compass,
+  GraduationCap,
   Home,
   Library,
   Mic,
@@ -32,6 +33,7 @@ const NAV = [
   { href: "/library", label: "Library", icon: Library },
   { href: "/voice", label: "Voice", icon: Mic },
   { href: "/explore", label: "Explore", icon: Compass },
+  { href: "/learn", label: "Learn", icon: GraduationCap },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -187,7 +189,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="flex justify-around border-t border-border px-2 py-1 md:hidden"
             aria-label="Mobile"
           >
-            {NAV.slice(0, 5).map(({ href, label, icon: Icon }) => {
+            {NAV.filter((item) =>
+              ["/", "/create", "/library", "/voice", "/learn"].includes(
+                item.href,
+              ),
+            ).map(({ href, label, icon: Icon }) => {
               const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
               return (
                 <Link
