@@ -3,6 +3,7 @@ import { Inter, Noto_Sans_Devanagari, Sora } from "next/font/google";
 import "./globals.css";
 import { BRAND } from "@/lib/brand";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import UpdateChecker from "@/components/UpdateChecker";
 
 const sora = Sora({
   variable: "--font-sora",
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         className={`${sora.variable} ${inter.variable} ${notoDevanagari.variable} min-h-full bg-background font-sans text-foreground antialiased`}
       >
         <ThemeProvider>{children}</ThemeProvider>
+        <UpdateChecker />
       </body>
     </html>
   );
