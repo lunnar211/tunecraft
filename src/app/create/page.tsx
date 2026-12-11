@@ -42,14 +42,34 @@ import {
   subscribeIdeas,
 } from "@/lib/savedIdeas";
 import { guestSongsToday, saveSessionSong, updateSessionSong } from "@/lib/sessionSongs";
-import { downloadLyricsTxt, downloadMp3 } from "@/lib/downloads";
+import {
+  downloadAudioLabel,
+  downloadLyricsTxt,
+  downloadMp3,
+} from "@/lib/downloads";
+import { DURATIONS, GENRES, INSTRUMENTS, LANGUAGES, MOODS, VOICES } from "@/lib/catalog";
+import { ChipGroup, SingleChips, toggleInList } from "@/components/Chips";
+import { ForYou } from "@/components/ForYou";
+import {
+  deletePreset,
+  getPresets,
+  getServerPresets,
+  savePreset,
+  subscribePresets,
+  type StylePreset,
+} from "@/lib/presets";
+import {
+  getServerSessionSongs,
+  getSessionSongs,
+  subscribeSessionSongs,
+} from "@/lib/sessionSongs";
+import { tasteProfile } from "@/lib/recommendations";
 import { fetchWithRetry } from "@/lib/fetchRetry";
 
 const SEND_KEY = "tunecraft-send-to-create";
 const POLL_INTERVAL_MS = 5000;
 const POLL_MAX_MS = 10 * 60 * 1000;
 
-const LANGUAGES = ["Nepali", "Hindi", "English", "Other"];
 const KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 const STEPS = ["Queued", "Generating", "Saving", "Ready"] as const;
@@ -89,15 +109,73 @@ function CreateForm() {
   const [title, setTitle] = useState("");
   const [lyrics, setLyrics] = useState("");
   const [styleTagsText, setStyleTagsText] = useState("");
+  const [genres, setGenres] = useState<string[]>([]);
+  const [instruments, setInstruments] = useState<string[]>([]);
   const [mood, setMood] = useState("");
   const [language, setLanguage] = useState("Nepali");
   const [voice, setVoice] = useState<SongVoice>("female");
-  const [tempo, setTempo] = useState("90");
-  const [songKey, setSongKey] = useState("C");
+  const [tempo, setTempo] = useState("");
+  const [songKey, setSongKey] = useState("");
   const [durationSeconds, setDurationSeconds] = useState("60");
   const [instrumental, setInstrumental] = useState(false);
-  const [twoVersions, setTwoVersions] = useState(false);
   const [seed, setSeed] = useState("");
+  const [presetName, setPresetName] = useState("");
+  const presets = useSyncExternalStore(
+    subscribePresets,
+    getPresets,
+    getServerPresets,
+  );
+  const sessionSongs = useSyncExternalStore(
+    subscribeSessionSongs,
+    getSessionSongs,
+    getServerSessionSongs,
+  );
+
+  function applyPreset(preset: Omit<StylePreset, "id" | "createdAt">) {
+    setGenres(preset.genres);
+    setInstruments(preset.instruments);
+    setMood(preset.mood);
+    if (
+      preset.voice === "female" ||
+      preset.voice === "male" ||
+      preset.voice === "duet" ||
+      preset.voice === "choir"
+    ) {
+      setVoice(preset.voice);
+    }
+    if (preset.language) setLanguage(preset.language);
+    setMode("custom");
+  }
+
+  function handleSavePreset() {
+    const name = presetName.trim();
+    if (!name) return;
+    savePreset({
+      name,
+      genres,
+      instruments,
+      mood,
+      voice,
+      language,
+    });
+    setPresetName("");
+    setSavedNote(`Style preset "${name}" saved on this device.`);
+  }
+
+  // Auto-suggested preset from favourites/history, when there is
+  // a clear taste and it is not already saved.
+  const taste = tasteProfile(sessionSongs, ideas);
+  const suggestedPreset =
+    taste.hasHistory && taste.genres.length > 0
+      ? {
+          name: "My favourite style",
+          genres: taste.genres,
+          instruments: taste.instruments,
+          mood: taste.moods[0] ?? "",
+          voice: "female",
+          language: taste.languages[0] ?? "Nepali",
+        }
+      : null;
 
   // --- account + limits ---------------------------------------------------
   // signedIn starts false when Supabase is not configured at all
@@ -133,12 +211,50 @@ function CreateForm() {
     jobRef.current = job;
   });
 
-  // Carry the idea over from the landing page (?idea=...).
+  // Carry the idea + preset over from Home/Explore/For-you links
+  // (?idea=&genres=&instruments=&mood=&language=&voice=&duration=).
   const [prevParam, setPrevParam] = useState("");
-  const paramIdea = searchParams.get("idea") ?? "";
-  if (paramIdea !== prevParam) {
-    setPrevParam(paramIdea);
+  const paramKey = searchParams.toString();
+  if (paramKey !== prevParam) {
+    setPrevParam(paramKey);
+    const paramIdea = searchParams.get("idea") ?? "";
     if (paramIdea) setIdea(paramIdea);
+    const splitParam = (name: string) =>
+      (searchParams.get(name) ?? "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+    const paramGenres = splitParam("genres");
+    const paramInstruments = splitParam("instruments");
+    if (paramGenres.length) setGenres(paramGenres);
+    if (paramInstruments.length) setInstruments(paramInstruments);
+    const paramMood = searchParams.get("mood");
+    if (paramMood) setMood(paramMood);
+    const paramLanguage = searchParams.get("language");
+    if (paramLanguage) {
+      setLanguage(paramLanguage);
+      setSimpleLanguage(paramLanguage);
+    }
+    const paramVoice = searchParams.get("voice");
+    if (
+      paramVoice === "female" ||
+      paramVoice === "male" ||
+      paramVoice === "duet" ||
+      paramVoice === "choir"
+    ) {
+      setVoice(paramVoice);
+    }
+    const paramDuration = searchParams.get("duration");
+    if (paramDuration) setDurationSeconds(paramDuration);
+    if (
+      paramGenres.length ||
+      paramInstruments.length ||
+      paramMood ||
+      paramVoice
+    ) {
+      setMode("custom");
+      if (paramIdea && !title) setTitle(paramIdea.slice(0, 80));
+    }
   }
 
   // Lyrics sent from /lyrics: prefill title + lyrics in Custom mode.
@@ -274,18 +390,22 @@ function CreateForm() {
     const seedNumber = seed.trim() === "" ? undefined : Number.parseInt(seed, 10);
     return {
       mode: "custom",
-      idea: title.trim() || lyrics.trim().slice(0, 80) || "Untitled song",
+      idea: idea.trim() || title.trim() || lyrics.trim().slice(0, 80) || "Untitled song",
       title: title.trim() || undefined,
       lyrics: lyrics.trim() || undefined,
       styleTags: styleTags.length > 0 ? styleTags : undefined,
+      genres: genres.length > 0 ? genres : undefined,
+      instruments: instruments.length > 0 ? instruments : undefined,
       mood: mood.trim() || undefined,
       language,
       voice,
-      tempo: Number.isFinite(tempoNumber) ? tempoNumber : undefined,
+      tempo:
+        tempo.trim() !== "" && Number.isFinite(tempoNumber)
+          ? tempoNumber
+          : undefined,
       songKey: songKey || undefined,
       durationSeconds: Number.isFinite(durationNumber) ? durationNumber : undefined,
       instrumental,
-      twoVersions,
       seed: seedNumber !== undefined && Number.isFinite(seedNumber) ? seedNumber : undefined,
     };
   }
@@ -389,7 +509,12 @@ function CreateForm() {
   }
 
   const canGenerate =
-    mode === "simple" ? idea.trim().length > 0 : title.trim().length > 0 || lyrics.trim().length > 0;
+    mode === "simple"
+      ? idea.trim().length > 0
+      : idea.trim().length > 0 ||
+        title.trim().length > 0 ||
+        lyrics.trim().length > 0 ||
+        instrumental;
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -450,8 +575,8 @@ function CreateForm() {
                 className={inputClass}
               >
                 {LANGUAGES.map((lang) => (
-                  <option key={lang} value={lang}>
-                    {lang}
+                  <option key={lang.code} value={lang.name}>
+                    {lang.name}
                   </option>
                 ))}
               </select>
@@ -492,9 +617,48 @@ function CreateForm() {
                 Write lyrics with AI
               </Link>
             </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="custom-idea" className={labelClass}>
+                Song idea (what is the song about?)
+              </label>
+              <input
+                id="custom-idea"
+                type="text"
+                value={idea}
+                onChange={(e) => setIdea(e.target.value)}
+                placeholder="A joyful wedding song, everyone dancing…"
+                className={inputClass}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <ChipGroup
+                label="Genres"
+                options={GENRES}
+                selected={genres}
+                onToggle={(value) => setGenres(toggleInList(genres, value))}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <ChipGroup
+                label="Instruments"
+                options={INSTRUMENTS}
+                selected={instruments}
+                onToggle={(value) =>
+                  setInstruments(toggleInList(instruments, value))
+                }
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <SingleChips
+                label="Mood"
+                options={MOODS}
+                value={mood}
+                onChange={setMood}
+              />
+            </div>
             <div>
               <label htmlFor="style-tags" className={labelClass}>
-                Style tags (comma-separated)
+                Extra style tags (comma-separated)
               </label>
               <input
                 id="style-tags"
@@ -507,7 +671,7 @@ function CreateForm() {
             </div>
             <div>
               <label htmlFor="mood" className={labelClass}>
-                Mood
+                Mood (or type your own)
               </label>
               <input
                 id="mood"
@@ -529,8 +693,8 @@ function CreateForm() {
                 className={inputClass}
               >
                 {LANGUAGES.map((lang) => (
-                  <option key={lang} value={lang}>
-                    {lang}
+                  <option key={lang.code} value={lang.name}>
+                    {lang.name}
                   </option>
                 ))}
               </select>
@@ -545,13 +709,16 @@ function CreateForm() {
                 onChange={(e) => setVoice(e.target.value as SongVoice)}
                 className={inputClass}
               >
-                <option value="female">Female</option>
-                <option value="male">Male</option>
+                {VOICES.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
               <label htmlFor="tempo" className={labelClass}>
-                Tempo (BPM)
+                Tempo (BPM, empty = auto)
               </label>
               <input
                 id="tempo"
@@ -560,6 +727,7 @@ function CreateForm() {
                 max={200}
                 value={tempo}
                 onChange={(e) => setTempo(e.target.value)}
+                placeholder="Auto"
                 className={inputClass}
               />
             </div>
@@ -573,26 +741,30 @@ function CreateForm() {
                 onChange={(e) => setSongKey(e.target.value)}
                 className={inputClass}
               >
+                <option value="">Auto</option>
                 {KEYS.map((key) => (
                   <option key={key} value={key}>
-                    {key}
+                    {key} major
                   </option>
                 ))}
               </select>
             </div>
             <div>
               <label htmlFor="duration" className={labelClass}>
-                Duration (seconds)
+                Duration
               </label>
-              <input
+              <select
                 id="duration"
-                type="number"
-                min={15}
-                max={300}
                 value={durationSeconds}
                 onChange={(e) => setDurationSeconds(e.target.value)}
                 className={inputClass}
-              />
+              >
+                {DURATIONS.map((seconds) => (
+                  <option key={seconds} value={seconds}>
+                    {seconds} seconds
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label htmlFor="seed" className={labelClass}>
@@ -617,15 +789,80 @@ function CreateForm() {
                 />
                 Instrumental only (no vocals)
               </label>
-              <label className="flex cursor-pointer items-center gap-3 text-sm">
+            </div>
+
+            {/* My Style presets (saved on this device) */}
+            <div className="rounded-xl border border-border bg-background p-4 sm:col-span-2">
+              <h3 className="text-sm font-semibold">My Style presets</h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Save your favourite genre + instruments + mood + voice +
+                language combination and apply it in one tap. These are
+                style presets only — they do not clone anyone&apos;s voice.
+              </p>
+              {presets.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {presets.map((preset) => (
+                    <span
+                      key={preset.id}
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 py-1 pl-3 pr-1 text-sm"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => applyPreset(preset)}
+                        className="font-medium transition-opacity duration-200 hover:opacity-80"
+                        aria-label={`Apply style preset ${preset.name}`}
+                      >
+                        {preset.name}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deletePreset(preset.id)}
+                        aria-label={`Delete style preset ${preset.name}`}
+                        className="rounded-full p-1 text-muted transition-colors duration-200 hover:text-foreground"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {suggestedPreset && (
+                <button
+                  type="button"
+                  onClick={() => applyPreset(suggestedPreset)}
+                  className="mt-3 block rounded-xl border border-violet-accent/50 bg-violet-accent/10 px-3 py-2 text-left text-sm transition-colors duration-200 hover:border-violet-accent"
+                >
+                  Suggested from your favourites:{" "}
+                  <strong>
+                    {suggestedPreset.genres.join(", ")}
+                    {suggestedPreset.instruments.length
+                      ? ` with ${suggestedPreset.instruments.join(", ")}`
+                      : ""}
+                  </strong>{" "}
+                  — tap to apply
+                </button>
+              )}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <label htmlFor="preset-name" className="sr-only">
+                  Preset name
+                </label>
                 <input
-                  type="checkbox"
-                  checked={twoVersions}
-                  onChange={(e) => setTwoVersions(e.target.checked)}
-                  className="h-4 w-4 accent-[#7c5cff]"
+                  id="preset-name"
+                  type="text"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  placeholder="Preset name, e.g. My Wedding Style"
+                  className="min-w-52 flex-1 rounded-xl border border-border bg-surface px-3 py-2 text-sm outline-none transition-colors duration-200 placeholder:text-muted focus:border-violet-accent"
                 />
-                Make two versions to compare
-              </label>
+                <button
+                  type="button"
+                  onClick={handleSavePreset}
+                  disabled={!presetName.trim()}
+                  className="rounded-xl border border-border bg-surface-2 px-4 py-2 text-sm font-semibold transition-colors duration-200 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Save current style
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -779,7 +1016,7 @@ function CreateForm() {
                 ) : (
                   <Download className="h-4 w-4" aria-hidden />
                 )}
-                Download MP3
+                {downloadAudioLabel(job)}
               </button>
               <button
                 type="button"
@@ -799,6 +1036,10 @@ function CreateForm() {
           )}
         </section>
       )}
+
+      <div className="mt-10">
+        <ForYou />
+      </div>
 
       {ideas.length > 0 && (
         <section className="mt-8" aria-label="Saved ideas">

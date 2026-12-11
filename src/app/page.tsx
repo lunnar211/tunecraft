@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { PromptBox } from "@/components/PromptBox";
+import { ForYou } from "@/components/ForYou";
 import { BRAND } from "@/lib/brand";
 
 const FEATURES = [
@@ -39,15 +40,15 @@ const FEATURES = [
   },
   {
     icon: Mic,
-    title: "Sing in your own voice",
-    text: "Record a short voice sample with a live consent check, and hear your songs sung in your voice. Your voice stays private.",
-    phase: "Phase 4",
+    title: "Sing it, AI makes the song",
+    text: "Record or upload your own singing and TuneCraft turns it into a full produced song in any style — folk, pop, EDM and more.",
+    phase: "Live now",
   },
   {
     icon: Download,
-    title: "Download and share",
-    text: "Save MP3 audio, lyrics and cover art. Share a public link to any song you choose — private by default.",
-    phase: "Phase 3",
+    title: "Download your songs",
+    text: "Save your finished songs as audio files, plus lyrics as TXT and synced LRC. Your songs are private by default.",
+    phase: "Live now",
   },
 ];
 
@@ -62,7 +63,7 @@ const FAQS = [
   },
   {
     q: "Which languages can I use?",
-    a: "Nepali, Hindi and English first, with more languages after that. The whole site is in simple English so it is easy to follow.",
+    a: "Many languages — Nepali, Hindi, English, Maithili, Bhojpuri, Newari, Bengali, Tamil, Spanish, Japanese and more. The whole site is in simple English so it is easy to follow.",
   },
   {
     q: "Who owns the songs I make?",
@@ -130,6 +131,11 @@ export default function Home() {
           <p className="mt-4 text-xs text-muted">
             No fake demo songs here — every song is made for you when you press Generate.
           </p>
+        </section>
+
+        {/* For you / starter ideas */}
+        <section className="mx-auto max-w-6xl px-4 pb-4">
+          <ForYou />
         </section>
 
         {/* Features */}

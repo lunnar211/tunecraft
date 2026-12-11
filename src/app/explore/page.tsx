@@ -1,25 +1,74 @@
-import { Compass } from "lucide-react";
+// Explore — a gallery of ready-made song styles and ideas.
+// Every card is an original preset: tap it and Create opens
+// with genre, instruments, mood, language and voice filled in.
+// These are ideas to make your own song from, not other
+// people's songs.
+import Link from "next/link";
+import { Compass, Play } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { PhaseShell } from "@/components/PhaseShell";
 import { BRAND } from "@/lib/brand";
+import { createUrlForPreset, EXPLORE_PRESETS } from "@/lib/catalog";
 
 export const metadata = {
   title: `Explore — ${BRAND.name}`,
-  description: "Discover songs other people made public. Arrives in Phase 5.",
+  description:
+    "Explore ready-made song styles — Nepali folk, dohori, lo-fi, kids songs, jazz and more. Tap a style to make your own song.",
 };
 
 export default function ExplorePage() {
   return (
     <AppShell>
-      <PhaseShell
-        icon={Compass}
-        title="Explore"
-        phase="Phase 5"
-        what="Explore will show only songs their owners chose to make public. There are no songs here yet, because no songs have been generated yet — and we will never show fake sample songs as if they were made by this app."
-        now="Be one of the first to make a song: save your idea on the Create page, and it will be ready to generate in Phase 2."
-        nowHref="/create"
-        nowLabel="Save a song idea"
-      />
+      <div className="mx-auto max-w-4xl">
+        <h1 className="flex items-center gap-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">
+          <Compass className="h-8 w-8 text-violet-accent" aria-hidden />
+          Explore styles
+        </h1>
+        <p className="mt-2 max-w-2xl text-muted">
+          Not sure what to make? Pick a style you love. TuneCraft fills in
+          the genre, instruments, mood and language — you just press
+          Generate and make it yours.
+        </p>
+
+        <div className="mt-8 grid gap-4 sm:grid-cols-2">
+          {EXPLORE_PRESETS.map((preset) => (
+            <article
+              key={preset.id}
+              className="flex flex-col rounded-2xl border border-border bg-surface p-5 transition-colors duration-200 hover:border-violet-accent/60"
+            >
+              <h2 className="font-display text-lg font-semibold">
+                {preset.title}
+              </h2>
+              <p className="mt-1 flex-1 text-sm leading-relaxed text-muted">
+                {preset.description}
+              </p>
+              <p className="mt-3 text-xs leading-relaxed text-muted">
+                {preset.genres.join(" · ")} · {preset.instruments.join(", ")}{" "}
+                · {preset.mood} · {preset.language} ·{" "}
+                {preset.durationSeconds}s
+              </p>
+              <Link
+                href={createUrlForPreset(preset)}
+                className="mt-4 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-brand px-4 py-2.5 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90"
+                aria-label={`Make a ${preset.title} song`}
+              >
+                <Play className="h-4 w-4" aria-hidden />
+                Make this song
+              </Link>
+            </article>
+          ))}
+        </div>
+
+        <p className="mt-8 text-sm text-muted">
+          Want to learn the music behind these styles?{" "}
+          <Link
+            href="/learn"
+            className="font-medium text-violet-accent transition-opacity duration-200 hover:opacity-80"
+          >
+            Visit the Learn page
+          </Link>{" "}
+          for piano, chords, rhythm and Nepali instruments.
+        </p>
+      </div>
     </AppShell>
   );
 }
