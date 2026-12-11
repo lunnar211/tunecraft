@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { GENRES, LANGUAGES, MOODS } from "@/lib/catalog";
 import { downloadBlob } from "@/lib/downloads";
-import { MASTER_PRESETS, masterAudio, toAiWav } from "@/lib/studioAudio";
+import { MASTER_PRESETS, masterAudio, toAiMp3 } from "@/lib/studioAudio";
 
 const primaryButton =
   "inline-flex items-center gap-2 rounded-xl bg-gradient-brand px-5 py-3 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40";
@@ -227,12 +227,12 @@ export function AiListening({
     setAnswer("");
     setNote("");
     try {
-      const prepared = await toAiWav(file, 180);
+      const prepared = await toAiMp3(file, 180);
       if (prepared.trimmed) {
         setNote("Long clip: the AI listened to the first 3 minutes.");
       }
       const form = new FormData();
-      form.append("file", prepared.blob, "clip.wav");
+      form.append("file", prepared.blob, "clip.mp3");
       form.append("mode", mode);
       const res = await fetch("/api/studio/analyze", {
         method: "POST",
@@ -325,9 +325,9 @@ export function VoiceIdeaLyrics() {
     setBusy("transcribe");
     setError("");
     try {
-      const prepared = await toAiWav(file, 180);
+      const prepared = await toAiMp3(file, 180);
       const form = new FormData();
-      form.append("file", prepared.blob, "idea.wav");
+      form.append("file", prepared.blob, "idea.mp3");
       const res = await fetch("/api/studio/transcribe", {
         method: "POST",
         body: form,

@@ -53,12 +53,13 @@ export function audioBufferToWav(buffer: AudioBuffer): Blob {
 }
 
 /**
- * Convert a recording/upload into a small mono WAV the AI can
- * listen to: 16 kHz, at most `maxSeconds` (from the start).
- * 180 s ≈ 5.7 MB, under the server's 10 MB cap, and small
- * enough for Gemini's free audio listening to answer in time.
+ * Convert a recording/upload into a small mono MP3 the AI can
+ * listen to: 16 kHz, 64 kbps, at most `maxSeconds` (from the
+ * start). 180 s ≈ 1.4 MB. MP3, not WAV: Gemini's free audio
+ * listening rejects inline WAV clips (verified live 12 Dec 2026)
+ * but answers MP3 quickly. Encoding runs in the browser (lamejs).
  */
-export async function toAiWav(
+export async function toAiMp3(
   file: Blob,
   maxSeconds = 180,
 ): Promise<{ blob: Blob; seconds: number; trimmed: boolean }> {
@@ -75,8 +76,24 @@ export async function toAiWav(
   source.connect(offline.destination);
   source.start(0, 0, seconds);
   const rendered = await offline.startRendering();
+  const samples = rendered.getChannelData(0);
+  const pcm = new Int16Array(samples.length);
+  for (let i = 0; i < samples.length; i += 1) {
+    const sample = Math.max(-1, Math.min(1, samples[i]));
+    pcm[i] = sample * 0x7fff;
+  }
+  const { Mp3Encoder } = await import("@breezystack/lamejs");
+  const encoder = new Mp3Encoder(1, sampleRate, 64);
+  const chunks: Uint8Array[] = [];
+  const block = 1152;
+  for (let i = 0; i < pcm.length; i += block) {
+    const encoded = encoder.encodeBuffer(pcm.subarray(i, i + block));
+    if (encoded.length > 0) chunks.push(encoded);
+  }
+  const flushed = encoder.flush();
+  if (flushed.length > 0) chunks.push(flushed);
   return {
-    blob: audioBufferToWav(rendered),
+    blob: new Blob(chunks as BlobPart[], { type: "audio/mpeg" }),
     seconds: Math.round(seconds),
     trimmed: decoded.duration > maxSeconds + 1,
   };
