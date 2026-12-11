@@ -63,7 +63,7 @@ const FAQS = [
   },
   {
     q: "Do I need an account?",
-    a: "No. Creating songs, voice songs, lyrics, playlists, Liked Songs, downloads and lessons all work without signing in. Your songs and playlists are saved on your device, and you can export playlists as a file. Signing in with Google is optional, for account sync later. Song generation has a fair free daily limit because it runs on a free music service.",
+    a: "No. Creating songs, voice songs, lyrics, playlists, Liked Songs, downloads and lessons all work without signing in. Your songs and playlists are saved on your device, and you can export playlists as a file. Signing in with Google is optional, for account sync later. Songs are unlimited; when the free engines are busy, your song waits in line and starts automatically.",
   },
   {
     q: "Can I generate a song right now?",

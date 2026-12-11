@@ -50,7 +50,7 @@ export default function TermsPage() {
             <h2 className="font-display text-lg font-semibold text-foreground">5. Use it fairly</h2>
             <p className="mt-1">
               Do not misuse the service: no spam, no harmful content, no attempts to break the
-              app or use up the shared free limits. We may limit or close accounts that do.
+              app or abuse the shared free engines. We may limit or close accounts that do.
             </p>
           </div>
           <div>

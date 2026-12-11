@@ -1,7 +1,7 @@
 // POST /api/songs/generate — start a song generation job.
-// Engine order: free Hugging Face ACE-Step Space (HF_TOKEN),
-// then deAPI (DEAPI_API_KEY) as fallback. Signed-in users get a
-// row in Supabase (daily limit 5); guests get a local song the
+// Engine order: free Hugging Face ACE-Step Spaces (HF_TOKEN),
+// then deAPI (DEAPI_API_KEY) as fallback. No daily song limit.
+// Signed-in users get a row in Supabase; guests get a local song the
 // browser saves on their device. Never returns a fake audio
 // URL: audioUrl is always null until the provider really
 // finishes the song (see /api/songs/poll).

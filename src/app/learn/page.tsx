@@ -3,6 +3,7 @@
 // explorer, beat maker, instrument tuner and ear training.
 // All lesson text is original.
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { Piano } from "@/components/learn/Piano";
 import { ChordAndScale, Metronome } from "@/components/learn/MusicTools";
@@ -63,7 +64,15 @@ export default function LearnPage() {
         <p className="mt-2 leading-relaxed text-muted">
           Simple lessons for beginners and musicians — and real tools you
           can play right here: piano, metronome, beat maker, tuner and an
-          ear training game. No sign-in, no payment.
+          ear training game. No sign-in, no payment. Want to improve
+          your singing voice? Train with the{" "}
+          <Link
+            href="/coach"
+            className="font-semibold text-violet-accent underline underline-offset-2"
+          >
+            Voice Coach + AI Instructor
+          </Link>
+          .
         </p>
         <nav aria-label="Lessons on this page" className="mt-4 flex flex-wrap gap-2">
           {CONTENTS.map(([id, label]) => (
@@ -305,8 +314,10 @@ export default function LearnPage() {
             song appears.
           </p>
           <p>
-            Because the free engine runs on shared computers, generation
-            takes a little time and there is a fair daily limit. The AI
+            Because the free engines run on shared computers, generation
+            can take a little time, and when they are busy your song
+            waits in line and starts automatically. Songs are
+            unlimited. The AI
             is a tool, not a replacement for musicians: your idea, your
             lyrics and your taste decide whether the song is good. Learn
             the basics above and your prompts — and your songs — get

@@ -1,21 +1,20 @@
 // Shared server flow for starting a song job (Create, Voice,
-// Remix). Signed-in users get a Supabase row (daily limit 5) and
-// the job keeps running if they leave the page. Guests get a
-// local song back (the browser saves it to localStorage).
+// Remix). Signed-in users get a Supabase row and the job keeps
+// running if they leave the page. Guests get a local song back
+// (the browser saves it to localStorage).
+// There is NO daily song limit. When every free engine is busy
+// the response is { error: "busy", retryable: true } and the
+// browser keeps the song in line, retrying automatically.
 // Never returns a fake audio URL: audioUrl is always null until
 // the provider really finishes the song (see /api/songs/poll).
 // Server only — never import from client components.
 import {
+  MUSIC_BUSY_MESSAGE,
   MUSIC_UNAVAILABLE_MESSAGE,
   MusicProviderError,
 } from "@/lib/ai/music";
 import type { Song, SongVoice } from "@/lib/ai/types";
-import {
-  rowToSong,
-  signedInCanGenerate,
-  songInsertValues,
-  songsGeneratedToday,
-} from "@/lib/songs";
+import { rowToSong, songInsertValues } from "@/lib/songs";
 import { createClient } from "@/lib/supabase/server";
 
 export type SongJobFields = {
@@ -33,16 +32,43 @@ export type SongJobFields = {
   providerName: string;
 };
 
+/** Busy/unavailable JSON the browser understands. */
+function providerFailureResponse(err: unknown): Response {
+  if (err instanceof MusicProviderError && err.retryable) {
+    return Response.json(
+      { error: "busy", retryable: true, message: MUSIC_BUSY_MESSAGE },
+      { status: 503 },
+    );
+  }
+  return Response.json(
+    {
+      error: "service_unavailable",
+      message:
+        err instanceof MusicProviderError
+          ? err.message
+          : MUSIC_UNAVAILABLE_MESSAGE,
+    },
+    { status: 503 },
+  );
+}
+
 /**
- * Start a job: enforce the signed-in daily limit, save the row
- * (or build the guest song), call the provider, and return the
- * queued song as a JSON Response. Provider failures return an
- * honest 503 and mark the row failed — no fake songs, ever.
+ * Start a job: call the provider first (so a busy retry never
+ * creates duplicate rows), then save the row for signed-in users
+ * or build the guest song. Provider failures return an honest
+ * busy/unavailable response — no fake songs, ever.
  */
 export async function startSongJob(
   fields: SongJobFields,
   createTask: () => Promise<{ taskId: string }>,
 ): Promise<Response> {
+  let taskId: string;
+  try {
+    ({ taskId } = await createTask());
+  } catch (err) {
+    return providerFailureResponse(err);
+  }
+
   const supabase = await createClient();
   let userId: string | null = null;
   if (supabase) {
@@ -56,42 +82,6 @@ export async function startSongJob(
 
   // --- signed-in (DB) mode -------------------------------------------
   if (supabase && userId) {
-    // songsGeneratedToday takes a minimal client shape (the real
-    // client's query builder is thenable, not a Promise), so pass
-    // a thin adapter that resolves the count query itself.
-    const todayCount = await songsGeneratedToday(
-      {
-        from: (table: string) => ({
-          select: (
-            columns: string,
-            options?: { count?: "exact"; head?: boolean },
-          ) => ({
-            eq: (column: string, value: string) => ({
-              gte: async (gteColumn: string, gteValue: string) => {
-                const { count, error } = await supabase
-                  .from(table)
-                  .select(columns, options)
-                  .eq(column, value)
-                  .gte(gteColumn, gteValue);
-                return { count, error };
-              },
-            }),
-          }),
-        }),
-      },
-      userId,
-    );
-    if (!signedInCanGenerate(todayCount)) {
-      return Response.json(
-        {
-          error: "limit",
-          message:
-            "You've reached today's limit of 5 songs. Please try again tomorrow.",
-        },
-        { status: 429 },
-      );
-    }
-
     const { data: inserted, error: insertError } = await supabase
       .from("songs")
       .insert(
@@ -109,77 +99,21 @@ export async function startSongJob(
           durationSeconds: fields.durationSeconds,
           instrumental: fields.instrumental,
           provider: fields.providerName,
-          providerTaskId: null,
+          providerTaskId: taskId,
         }),
       )
       .select()
       .single();
-    if (insertError || !inserted) {
-      console.error("Song insert failed:", insertError?.message ?? "no row");
-      return Response.json(
-        {
-          error: "db",
-          message: "Could not save your song. Please try again.",
-        },
-        { status: 500 },
-      );
+    if (!insertError && inserted) {
+      return Response.json(rowToSong(inserted));
     }
-    const songRow = inserted;
-    const songId = songRow.id as string;
-
-    let taskId: string;
-    try {
-      ({ taskId } = await createTask());
-    } catch (err) {
-      // The job never started: mark the row failed with the honest
-      // reason and tell the browser the service is unavailable.
-      const message =
-        err instanceof MusicProviderError
-          ? err.message
-          : MUSIC_UNAVAILABLE_MESSAGE;
-      await supabase
-        .from("songs")
-        .update({ status: "failed", error: message })
-        .eq("id", songId);
-      return Response.json(
-        { error: "service_unavailable", message },
-        { status: 503 },
-      );
-    }
-
-    const { data: updated, error: updateError } = await supabase
-      .from("songs")
-      .update({ provider_task_id: taskId })
-      .eq("id", songId)
-      .select()
-      .single();
-    if (updateError || !updated) {
-      console.error("Song task id update failed:", updateError?.message);
-      // The task exists at the provider, so return the queued song
-      // with the task id even though the row update failed — the
-      // browser can still poll with the task id.
-      return Response.json(rowToSong({ ...songRow, provider_task_id: taskId }));
-    }
-    return Response.json(rowToSong(updated));
+    // The task exists at the provider; a DB problem must not lose
+    // the song. Fall through to a local song the browser can poll
+    // by task id.
+    console.error("Song insert failed:", insertError?.message ?? "no row");
   }
 
   // --- guest (local) mode --------------------------------------------
-  let taskId: string;
-  try {
-    ({ taskId } = await createTask());
-  } catch (err) {
-    return Response.json(
-      {
-        error: "service_unavailable",
-        message:
-          err instanceof MusicProviderError
-            ? err.message
-            : MUSIC_UNAVAILABLE_MESSAGE,
-      },
-      { status: 503 },
-    );
-  }
-
   const localSong: Song = {
     id: crypto.randomUUID(),
     title: fields.title,

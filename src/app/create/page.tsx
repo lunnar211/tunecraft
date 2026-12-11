@@ -25,15 +25,17 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { usePlayer } from "@/lib/player";
-import { createClient } from "@/lib/supabase/client";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
-import {
-  DAILY_LIMIT_GUEST,
-  DAILY_LIMIT_SIGNED_IN,
-  type Song,
-  type SongGenerationInput,
-  type SongVoice,
+import type {
+  Song,
+  SongGenerationInput,
+  SongVoice,
 } from "@/lib/ai/types";
+import {
+  outcomeFromResponse,
+  QUEUED_MESSAGE,
+  submitWithQueueRetry,
+  type SubmitOutcome,
+} from "@/lib/jobQueue";
 import {
   deleteIdea,
   getIdeas,
@@ -41,7 +43,7 @@ import {
   saveIdea,
   subscribeIdeas,
 } from "@/lib/savedIdeas";
-import { guestSongsToday, saveSessionSong, updateSessionSong } from "@/lib/sessionSongs";
+import { saveSessionSong, updateSessionSong } from "@/lib/sessionSongs";
 import {
   downloadAudioLabel,
   downloadLyricsTxt,
@@ -89,7 +91,7 @@ function stepIndex(status: Song["status"]): number {
   }
 }
 
-type Notice = { kind: "unavailable" | "limit" | "error" | "info"; message: string };
+type Notice = { kind: "unavailable" | "queued" | "error" | "info"; message: string };
 
 const inputClass =
   "w-full rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none transition-colors duration-200 placeholder:text-muted focus:border-violet-accent";
@@ -177,23 +179,11 @@ function CreateForm() {
         }
       : null;
 
-  // --- account + limits ---------------------------------------------------
-  // signedIn starts false when Supabase is not configured at all
-  // (pure env check, same on server and client); otherwise null
-  // until the effect below learns the session.
-  const [signedIn, setSignedIn] = useState<boolean | null>(() =>
-    isSupabaseConfigured() ? null : false,
-  );
-  const [guestCount, setGuestCount] = useState(0);
-  const [signedInCount, setSignedInCount] = useState(0);
-
-  // Guest count from this device (render adjustment — settled
-  // before commit, like the idea carry-over above).
-  const [guestCountLoaded, setGuestCountLoaded] = useState(false);
-  if (!guestCountLoaded && typeof window !== "undefined") {
-    setGuestCountLoaded(true);
-    setGuestCount(guestSongsToday());
-  }
+  // Unlimited songs: no daily limit for guests or signed-in
+  // users. When every free engine is busy, the song waits in
+  // line and retries automatically (see jobQueue).
+  const [queued, setQueued] = useState(false);
+  const cancelQueueRef = useRef(false);
 
   // --- job state -----------------------------------------------------------
   const [job, setJob] = useState<Song | null>(null);
@@ -277,38 +267,6 @@ function CreateForm() {
     }
   }
 
-  // Account state + today's counts, for the honest daily limit.
-  // Every setState here happens inside a promise callback, never
-  // synchronously in the effect body.
-  useEffect(() => {
-    const supabase = createClient();
-    if (!supabase) return; // signedIn is already false (see above).
-    let cancelled = false;
-    supabase.auth
-      .getUser()
-      .then(({ data }) => {
-        if (cancelled) return;
-        const isIn = Boolean(data.user);
-        setSignedIn(isIn);
-        if (!isIn) return;
-        return fetch("/api/songs")
-          .then((res) => (res.ok ? res.json() : { songs: [] }))
-          .then((body: unknown) => {
-            if (cancelled) return;
-            const songs = (body as { songs?: Song[] }).songs ?? [];
-            const today = new Date().toISOString().slice(0, 10);
-            setSignedInCount(songs.filter((s) => s.createdAt.slice(0, 10) === today).length);
-          })
-          .catch(() => undefined);
-      })
-      .catch(() => {
-        if (!cancelled) setSignedIn(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   // Poll the job every 5 seconds while it is unfinished.
   // Stops on ready/failed, and after 10 minutes (the job keeps
   // going on the service side — the song appears in the library).
@@ -339,10 +297,21 @@ function CreateForm() {
           if (!res.ok) return; // Transient — keep polling.
           const data: unknown = await res.json();
           if (current.source === "local") {
-            const result = data as { status: string; audioUrl?: string; error?: string };
+            const result = data as {
+              status: string;
+              audioUrl?: string;
+              error?: string;
+              retryable?: boolean;
+            };
             if (result.status === "ready" && result.audioUrl) {
               updateSessionSong(current.id, { status: "ready", audioUrl: result.audioUrl });
               setJob({ ...current, status: "ready", audioUrl: result.audioUrl });
+            } else if (result.status === "failed" && result.retryable) {
+              // Engines were busy: stay in line, resubmit the
+              // same input automatically.
+              setPollNote(QUEUED_MESSAGE);
+              const input = lastInputRef.current;
+              if (input) void generateWith(input, true);
             } else if (result.status === "failed") {
               const message = result.error ?? "The music service could not finish this song.";
               updateSessionSong(current.id, { status: "failed", error: message });
@@ -355,7 +324,14 @@ function CreateForm() {
               setJob({ ...current, status: result.status as Song["status"] });
             }
           } else {
-            setJob(data as Song);
+            const song = data as Song & { retryable?: boolean };
+            if (song.status === "failed" && song.retryable) {
+              setPollNote(QUEUED_MESSAGE);
+              const input = lastInputRef.current;
+              if (input) void generateWith(input, true);
+            } else {
+              setJob(song);
+            }
           }
         } catch {
           // Network blip — keep polling.
@@ -366,15 +342,6 @@ function CreateForm() {
     // Re-run when the job id or status changes; the timer is reset then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job?.id, job?.status]);
-
-  const limitReached =
-    (signedIn === false && guestCount >= DAILY_LIMIT_GUEST) ||
-    (signedIn === true && signedInCount >= DAILY_LIMIT_SIGNED_IN);
-
-  const limitText =
-    signedIn === true
-      ? `${signedInCount} of ${DAILY_LIMIT_SIGNED_IN} songs used today`
-      : `${guestCount} of ${DAILY_LIMIT_GUEST} songs used today on this device`;
 
   function buildInput(): SongGenerationInput | null {
     if (mode === "simple") {
@@ -416,62 +383,72 @@ function CreateForm() {
     return [title.trim(), lyrics.trim()].filter(Boolean).join("\n") || idea.trim();
   }
 
-  async function generateWith(input: SongGenerationInput) {
+  async function generateWith(input: SongGenerationInput, isResubmit = false) {
     setGenerating(true);
-    setNotice(null);
-    setPollNote(null);
-    setDownloadNote(null);
-    setJob(null);
+    if (!isResubmit) {
+      setNotice(null);
+      setPollNote(null);
+      setDownloadNote(null);
+      setJob(null);
+      cancelQueueRef.current = false;
+    }
     lastInputRef.current = input;
+    const submitOnce = async (): Promise<SubmitOutcome> => {
+      try {
+        const res = await fetchWithRetry("/api/songs/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        });
+        return await outcomeFromResponse(res);
+      } catch {
+        return {
+          ok: false,
+          busy: false,
+          message:
+            "Could not reach the song service. Check your connection and try again.",
+        };
+      }
+    };
     try {
-      const res = await fetchWithRetry("/api/songs/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
+      const outcome = await submitWithQueueRetry(submitOnce, {
+        onQueued: () => {
+          setQueued(true);
+          setNotice({ kind: "queued", message: QUEUED_MESSAGE });
+        },
+        isCancelled: () => cancelQueueRef.current,
       });
-      const data = (await res.json().catch(() => null)) as
-        | (Song & { error?: string; message?: string })
-        | null;
-      if (!res.ok || !data || typeof data.id !== "string") {
-        const err = (data ?? {}) as { error?: string; message?: string };
-        if (
-          res.status === 503 &&
-          (err.error === "unavailable" || err.error === "service_unavailable")
-        ) {
-          setNotice({
-            kind: "unavailable",
-            message: err.message ?? "The music service is unavailable right now.",
-          });
-          const text = ideaTextForSaving();
-          if (text) {
-            saveIdea(text);
-            setSavedNote("Your idea is saved below — it will be here when generation is back.");
-          }
-        } else if (res.status === 429) {
-          setNotice({
-            kind: "limit",
-            message: err.message ?? "You have used today's songs. Try again tomorrow.",
-          });
-        } else {
-          setNotice({
-            kind: "error",
-            message: err.message ?? "Something went wrong. Please try again.",
-          });
+      setQueued(false);
+      if (!outcome.ok) {
+        const unavailable = outcome.message.includes("not switched on");
+        setNotice({
+          kind: unavailable ? "unavailable" : "error",
+          message: outcome.message,
+        });
+        const text = ideaTextForSaving();
+        if (text) {
+          saveIdea(text);
+          setSavedNote("Your idea is saved below — it will be here when generation is back.");
         }
         return;
       }
-      if (data.source === "local") saveSessionSong(data);
-      setJob(data);
-      setGuestCount(guestSongsToday());
-      if (signedIn === true) setSignedInCount((prev) => prev + 1);
-    } catch {
-      setNotice({
-        kind: "error",
-        message: "Could not reach the song service. Check your connection and try again.",
-      });
+      setNotice(null);
+      if (outcome.song.source === "local") saveSessionSong(outcome.song);
+      setJob(outcome.song);
     } finally {
       setGenerating(false);
+      setQueued(false);
     }
+  }
+
+  function handleCancelQueue() {
+    cancelQueueRef.current = true;
+    setQueued(false);
+    setGenerating(false);
+    setNotice({
+      kind: "info",
+      message: "Cancelled. Your idea is saved — generate any time.",
+    });
   }
 
   function handleGenerate() {
@@ -487,7 +464,7 @@ function CreateForm() {
       return;
     }
     const input = buildInput();
-    if (!input || generating || limitReached) return;
+    if (!input || generating) return;
     void generateWith(input);
   }
 
@@ -558,9 +535,9 @@ function CreateForm() {
         and TuneCraft makes the song for you — your ideas are always saved, never lost.
       </p>
 
-      {/* Daily limit */}
       <p className="mt-4 text-sm text-muted" role="status">
-        {`Free daily limit — ${limitText}. No account needed; the limit keeps the free music service fair for everyone.`}
+        Unlimited free songs, no account needed. If the free engines
+        are busy, your song waits in line and starts automatically.
       </p>
 
       <div className="mt-4 rounded-2xl border border-border bg-surface p-5 sm:p-6">
@@ -975,7 +952,7 @@ function CreateForm() {
           <button
             type="button"
             onClick={handleGenerate}
-            disabled={!canGenerate || generating || limitReached}
+            disabled={!canGenerate || generating}
             className="inline-flex items-center gap-2 rounded-xl bg-gradient-brand px-5 py-3 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {generating ? (
@@ -995,10 +972,16 @@ function CreateForm() {
             Save this idea
           </button>
         </div>
-        {limitReached && (
+        {queued && (
           <p role="status" className="mt-3 text-sm text-amber-400">
-            You have used all of today&apos;s songs.{" "}
-            {"The free daily limit resets tomorrow — your ideas, playlists and library still work."}
+            {QUEUED_MESSAGE}{" "}
+            <button
+              type="button"
+              onClick={handleCancelQueue}
+              className="font-semibold underline underline-offset-2"
+            >
+              Cancel
+            </button>
           </p>
         )}
         {savedNote && (

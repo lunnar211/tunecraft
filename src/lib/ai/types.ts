@@ -88,6 +88,3 @@ export type LyricsAction =
   | "rhymes"
   | "titles";
 
-/** Per-user daily generation limits (free-tier guard). */
-export const DAILY_LIMIT_SIGNED_IN = 5;
-export const DAILY_LIMIT_GUEST = 3;

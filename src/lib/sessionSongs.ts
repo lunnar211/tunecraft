@@ -4,7 +4,6 @@
 // only here until they sign in. Same tiny-store pattern as
 // savedIdeas — read with useSyncExternalStore, no effect sync.
 import type { Song } from "@/lib/ai/types";
-import { DAILY_LIMIT_GUEST } from "@/lib/ai/types";
 
 const STORAGE_KEY = "tunecraft-session-songs";
 
@@ -88,12 +87,3 @@ export function deleteSessionSong(id: string): void {
   emit();
 }
 
-/** How many songs this device generated today (guest daily limit). */
-export function guestSongsToday(): number {
-  const today = new Date().toISOString().slice(0, 10);
-  return getSessionSongs().filter((s) => s.createdAt.slice(0, 10) === today).length;
-}
-
-export function guestCanGenerate(): boolean {
-  return guestSongsToday() < DAILY_LIMIT_GUEST;
-}

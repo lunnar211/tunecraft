@@ -33,7 +33,7 @@ TuneCraft is an AI music studio. Write lyrics, generate songs, and sing in your 
 
 ### Song generation — free Hugging Face ACE-Step engine
 
-Song generation runs on a free Hugging Face Space running ACE-Step 1.5 XL Turbo (`src/lib/ai/music.ts`, `HfSpaceMusic`). It needs one server-only env var: `HF_TOKEN` (a free Hugging Face access token, Read permission is enough). Optional `HF_SPACE_URL` overrides the Space if it ever moves. deAPI (`DEAPI_API_KEY`) stays wired as an automatic fallback when the free engine cannot start a song.
+Song generation is unlimited — no daily limit for guests or signed-in users. It runs on several free Hugging Face ACE-Step Spaces tried in order (`src/lib/ai/music.ts`), so one Space's free quota running out does not stop songs; if every engine is busy, the song waits in line and retries automatically. It needs one server-only env var: `HF_TOKEN` (a free Hugging Face access token, Read permission is enough). Optional `HF_SPACE_URL` / `HF_SPACE_URLS` override the Space list. deAPI (`DEAPI_API_KEY`) stays wired as the final fallback. The Voice Coach (`/coach`) adds a daily warm-up, live pitch practice with scoring, a range finder, 7/14/30-day plans and an AI Instructor chat (Gemini/Groq keys, same as lyrics).
 
 - **Create Pro**: genre + instrument chips (Madal, Sarangi, Bansuri, Panche Baja, Sitar, Erhu, Koto and 20+ more), mood, 36 vocal languages (Nepali, Hindi, Maithili, Bhojpuri, Newari, Tamang, Rai, Limbu and world languages), female/male/duet/choir/instrumental, tempo, key, 30–180s duration. Choices really go into the caption sent to the model.
 - **Voice — "Sing it, AI makes the song"** (`/voice`): record in the browser or upload MP3/WAV/M4A/OGG (max 10 MB). The engine re-performs your singing as a full produced song in your chosen style (Space `/cover`). Honest limit: this is not exact voice cloning or auto-tune of your raw recording — those come later. Includes a vocal warm-up / pitch practice tool (reference notes + live mic pitch).
@@ -117,7 +117,7 @@ In Vercel, open your project → **Settings** → **Environment Variables**, and
 | `GROQ_API_KEY` | Groq console → https://console.groq.com/keys (free tier; lyrics fallback if Gemini fails) |
 | `GEMINI_MODEL` | Model name, e.g. `gemini-3.8-flash` (optional — this is the default) |
 | `HF_TOKEN` | Hugging Face → Settings → Access Tokens → create a **Read** token (free; makes song generation work) |
-| `HF_SPACE_URL` | Optional — only if the ACE-Step Space moves (default is built in) |
+| `HF_SPACE_URL` / `HF_SPACE_URLS` | Optional — override the free ACE-Step Space list (defaults built in) |
 | `DEAPI_API_KEY` | Optional fallback music provider (deapi.ai) |
 
 `HF_TOKEN` is the one key that turns song generation on. Without it (and without `DEAPI_API_KEY`) the Create page shows an honest setup notice and saves your idea — it never fakes a song.

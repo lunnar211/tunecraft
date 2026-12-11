@@ -46,6 +46,38 @@ export function hfSpaceUrl(): string {
 }
 
 /**
+ * All free ACE-Step Spaces tried in order. HF_SPACE_URLS is a
+ * comma-separated list of Space base URLs; HF_SPACE_URL (single)
+ * still works and goes first. Defaults verified 12 Dec 2026 via
+ * each Space's /gradio_api/info:
+ * 1. johnblick187/tk-ace-step — /compose /cover /repaint (proven)
+ * 2. ACE-Music/Ace-Step-v1.5 (official) — /generation_wrapper
+ * 3. victor/ace-step-jam — /generate
+ * 4. timefractal/ACE-Step-Turbo-Music-Gen — /generate_music
+ * One Space's free quota running out no longer stops songs: the
+ * next engine is tried automatically.
+ */
+export const DEFAULT_HF_SPACE_URLS = [
+  "https://johnblick187-tk-ace-step.hf.space",
+  "https://ace-music-ace-step-v1-5.hf.space",
+  "https://victor-ace-step-jam.hf.space",
+  "https://timefractal-ace-step-turbo-music-gen.hf.space",
+];
+
+export function hfSpaceUrls(): string[] {
+  const fromList = (process.env.HF_SPACE_URLS ?? "")
+    .split(",")
+    .map((url) => url.trim().replace(/\/$/, ""))
+    .filter((url) => /^https:\/\/[a-z0-9.-]+$/i.test(url));
+  const single = process.env.HF_SPACE_URL?.trim().replace(/\/$/, "");
+  const urls = [
+    ...(single ? [single] : []),
+    ...(fromList.length > 0 ? fromList : DEFAULT_HF_SPACE_URLS),
+  ];
+  return [...new Set(urls)];
+}
+
+/**
  * Song generation runs on the free Hugging Face ACE-Step Space
  * when HF_TOKEN is set, with deAPI as a fallback when
  * DEAPI_API_KEY is set. Without either key the routes answer

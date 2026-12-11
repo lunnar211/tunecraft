@@ -1,9 +1,7 @@
-// Server helpers for songs in Supabase (Phase 2).
-// Maps database rows to the shared Song type and enforces the
-// per-user daily generation limit. Server only — never import
-// from client components.
+// Server helpers for songs in Supabase.
+// Maps database rows to the shared Song type. Server only —
+// never import from client components.
 import type { Song, SongStatus, SongVoice } from "@/lib/ai/types";
-import { DAILY_LIMIT_SIGNED_IN } from "@/lib/ai/types";
 
 /** A row of public.songs (see supabase/migrations/0001_init.sql + 0002_phase2.sql). */
 export type SongRow = {
@@ -105,36 +103,3 @@ export function songInsertValues(input: {
   };
 }
 
-/**
- * How many songs this user generated today (UTC day). The caller
- * passes a Supabase client already scoped to the user.
- */
-export async function songsGeneratedToday(
-  supabase: {
-    from: (table: string) => {
-      select: (
-        columns: string,
-        options?: { count?: "exact"; head?: boolean },
-      ) => {
-        eq: (column: string, value: string) => {
-          gte: (column: string, value: string) => Promise<{ count: number | null; error: unknown }>;
-        };
-      };
-    };
-  },
-  ownerId: string,
-): Promise<number> {
-  const dayStart = new Date();
-  dayStart.setUTCHours(0, 0, 0, 0);
-  const { count, error } = await supabase
-    .from("songs")
-    .select("id", { count: "exact", head: true })
-    .eq("owner_id", ownerId)
-    .gte("created_at", dayStart.toISOString());
-  if (error) return 0;
-  return count ?? 0;
-}
-
-export function signedInCanGenerate(todayCount: number): boolean {
-  return todayCount < DAILY_LIMIT_SIGNED_IN;
-}

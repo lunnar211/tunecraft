@@ -1,20 +1,28 @@
 // Poll a song job until it is ready or failed.
-// Shared by Voice (and available to other pages): guests poll by
-// taskId, signed-in users by songId. Stops after 10 minutes —
-// the job keeps going on the service side.
+// Shared by Voice and Remix: guests poll by taskId, signed-in
+// users by songId. If the job fails only because the free
+// engines were busy (retryable), onRetryable is called so the
+// page can resubmit automatically — the song stays in line
+// instead of dying. Stops polling after 10 minutes; the job
+// keeps going on the service side.
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import type { Song } from "@/lib/ai/types";
 import { updateSessionSong } from "@/lib/sessionSongs";
+import { QUEUED_MESSAGE } from "@/lib/jobQueue";
 
 const POLL_INTERVAL_MS = 5000;
 const POLL_MAX_MS = 10 * 60 * 1000;
 
-export function useSongJob() {
+export function useSongJob(opts: { onRetryable?: () => void } = {}) {
   const [job, setJob] = useState<Song | null>(null);
   const [pollNote, setPollNote] = useState<string | null>(null);
   const jobRef = useRef<Song | null>(null);
+  const onRetryableRef = useRef(opts.onRetryable);
+  useEffect(() => {
+    onRetryableRef.current = opts.onRetryable;
+  });
 
   useEffect(() => {
     jobRef.current = job;
@@ -51,6 +59,7 @@ export function useSongJob() {
               status: string;
               audioUrl?: string;
               error?: string;
+              retryable?: boolean;
             };
             if (result.status === "ready" && result.audioUrl) {
               updateSessionSong(current.id, {
@@ -58,6 +67,10 @@ export function useSongJob() {
                 audioUrl: result.audioUrl,
               });
               setJob({ ...current, status: "ready", audioUrl: result.audioUrl });
+            } else if (result.status === "failed" && result.retryable) {
+              // Engines were busy: stay in line and resubmit.
+              setPollNote(QUEUED_MESSAGE);
+              onRetryableRef.current?.();
             } else if (result.status === "failed") {
               const message =
                 result.error ?? "The music service could not finish this song.";
@@ -65,7 +78,13 @@ export function useSongJob() {
               setJob({ ...current, status: "failed", error: message });
             }
           } else {
-            setJob(data as Song);
+            const song = data as Song & { retryable?: boolean };
+            if (song.status === "failed" && song.retryable) {
+              setPollNote(QUEUED_MESSAGE);
+              onRetryableRef.current?.();
+            } else {
+              setJob(song);
+            }
           }
         } catch {
           // Network blip — keep polling.

@@ -4,7 +4,7 @@
 // other jobs; the result saves as a new song.
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import {
   Check,
   ImagePlus,
@@ -19,11 +19,13 @@ import {
 import { ChipGroup, SingleChips, toggleInList } from "@/components/Chips";
 import { GENRES, INSTRUMENTS, LANGUAGES, MOODS, VOICES } from "@/lib/catalog";
 import type { Song, SongVoice } from "@/lib/ai/types";
+import { saveSessionSong, updateSessionSong } from "@/lib/sessionSongs";
 import {
-  guestCanGenerate,
-  saveSessionSong,
-  updateSessionSong,
-} from "@/lib/sessionSongs";
+  outcomeFromResponse,
+  QUEUED_MESSAGE,
+  submitWithQueueRetry,
+  type SubmitOutcome,
+} from "@/lib/jobQueue";
 import { downloadAudioLabel, downloadMp3 } from "@/lib/downloads";
 import { usePlayer } from "@/lib/player";
 import { useSongJob } from "@/lib/useSongJob";
@@ -52,7 +54,14 @@ export function SongActions({
   onLibraryChanged: () => void;
 }) {
   const { playSong } = usePlayer();
-  const { job, setJob, pollNote, setPollNote } = useSongJob();
+  const lastModeRef = useRef<"cover" | "repaint">("cover");
+  const { job, setJob, pollNote, setPollNote } = useSongJob({
+    onRetryable: () => {
+      void submit(lastModeRef.current, true);
+    },
+  });
+  const [queued, setQueued] = useState(false);
+  const cancelQueueRef = useRef(false);
   const playlists = useSyncExternalStore(
     subscribePlaylists,
     getPlaylists,
@@ -80,60 +89,78 @@ export function SongActions({
 
   const ready = song.status === "ready" && Boolean(song.audioUrl);
 
-  async function submit(mode: "cover" | "repaint") {
-    if (submitting || !song.audioUrl) return;
-    if (!guestCanGenerate()) {
-      setNotice(
-        "You have used today's free songs on this device. The free daily limit resets tomorrow.",
-      );
-      return;
-    }
+  async function submit(mode: "cover" | "repaint", isResubmit = false) {
+    if ((submitting && !isResubmit) || !song.audioUrl) return;
+    lastModeRef.current = mode;
     setSubmitting(true);
-    setNotice(null);
-    setPollNote(null);
-    setJob(null);
+    if (!isResubmit) {
+      setNotice(null);
+      setPollNote(null);
+      setJob(null);
+      cancelQueueRef.current = false;
+    }
+    const submitOnce = async (): Promise<SubmitOutcome> => {
+      try {
+        const res = await fetch("/api/songs/remix", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            audioUrl: song.audioUrl,
+            mode,
+            title:
+              mode === "cover" ? `${song.title} (Remix)` : `${song.title} (Fixed)`,
+            idea:
+              idea.trim() ||
+              (mode === "cover"
+                ? `Remix of ${song.title} in a new style`
+                : `Fix part of ${song.title}`),
+            lyrics: mode === "repaint" ? fixLyrics.trim() || song.lyrics : song.lyrics,
+            genres,
+            instruments,
+            mood,
+            language,
+            voice,
+            startSeconds: mode === "repaint" ? Number(startSeconds) : undefined,
+            endSeconds: mode === "repaint" ? Number(endSeconds) : undefined,
+          }),
+        });
+        return await outcomeFromResponse(res);
+      } catch {
+        return {
+          ok: false,
+          busy: false,
+          message: "Could not reach the song service. Check your connection.",
+        };
+      }
+    };
     try {
-      const res = await fetch("/api/songs/remix", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          audioUrl: song.audioUrl,
-          mode,
-          title:
-            mode === "cover" ? `${song.title} (Remix)` : `${song.title} (Fixed)`,
-          idea:
-            idea.trim() ||
-            (mode === "cover"
-              ? `Remix of ${song.title} in a new style`
-              : `Fix part of ${song.title}`),
-          lyrics: mode === "repaint" ? fixLyrics.trim() || song.lyrics : song.lyrics,
-          genres,
-          instruments,
-          mood,
-          language,
-          voice,
-          startSeconds: mode === "repaint" ? Number(startSeconds) : undefined,
-          endSeconds: mode === "repaint" ? Number(endSeconds) : undefined,
-        }),
+      const outcome = await submitWithQueueRetry(submitOnce, {
+        onQueued: () => {
+          setQueued(true);
+          setNotice(QUEUED_MESSAGE);
+        },
+        isCancelled: () => cancelQueueRef.current,
       });
-      const data = (await res.json().catch(() => null)) as
-        | (Song & { message?: string })
-        | null;
-      if (!res.ok || !data || typeof data.id !== "string") {
-        setNotice(
-          data?.message ??
-            "The music service could not start this. Please try again.",
-        );
+      setQueued(false);
+      if (!outcome.ok) {
+        setNotice(outcome.message);
         return;
       }
-      if (data.source === "local") saveSessionSong(data);
-      setJob(data);
+      setNotice(null);
+      if (outcome.song.source === "local") saveSessionSong(outcome.song);
+      setJob(outcome.song);
       onLibraryChanged();
-    } catch {
-      setNotice("Could not reach the song service. Check your connection.");
     } finally {
       setSubmitting(false);
+      setQueued(false);
     }
+  }
+
+  function handleCancelQueue() {
+    cancelQueueRef.current = true;
+    setQueued(false);
+    setSubmitting(false);
+    setNotice("Cancelled. Try again any time — songs are unlimited.");
   }
 
   const shareText = `🎵 "${song.title}" — made with TuneCraft, free AI songs in Nepali and many languages: https://tunecraft-iota.vercel.app`;
@@ -470,6 +497,18 @@ export function SongActions({
       {notice && (
         <p role="status" className="mt-3 text-sm text-amber-400">
           {notice}
+          {queued && (
+            <>
+              {" "}
+              <button
+                type="button"
+                onClick={handleCancelQueue}
+                className="font-semibold underline underline-offset-2"
+              >
+                Cancel
+              </button>
+            </>
+          )}
         </p>
       )}
 

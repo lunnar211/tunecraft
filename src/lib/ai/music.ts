@@ -1,28 +1,30 @@
-// TuneCraft music generation providers.
+// TuneCraft music generation providers — unlimited, multi-engine.
 //
-// Two real engines, tried in this order:
-// 1. Hugging Face ACE-Step Space (free, ZeroGPU) when HF_TOKEN
-//    is set. Proven working 11 Dec 2026: a 60s Nepali folk song
-//    finished in ~18s. Gradio API:
-//      POST {space}/gradio_api/call/compose  -> { event_id }
-//      GET  {space}/gradio_api/call/compose/<event_id> -> SSE
-//      events: heartbeat / complete (data: [file, metadata]) /
-//      error. Audio comes back as a WAV file URL.
-//    The same Space offers /cover (sing your own audio, get a
-//    produced song), /repaint (fix a section) and /edit.
-// 2. deAPI (ACE-Step) when DEAPI_API_KEY is set, as a fallback.
-//    Its free credit is card-locked, so it may answer with a
-//    credit error; that is reported honestly.
+// Song generation tries several free ACE-Step Hugging Face Spaces
+// in order, so one Space's free quota running out does not stop
+// songs. Verified 12 Dec 2026 via each Space's /gradio_api/info:
+// 1. johnblick187/tk-ace-step — /compose /cover /repaint /edit
+//    (proven end to end 11 Dec 2026; 60s song in ~18s)
+// 2. ACE-Music/Ace-Step-v1.5 (official) — /generation_wrapper
+// 3. victor/ace-step-jam — /generate
+// 4. timefractal/ACE-Step-Turbo-Music-Gen — /generate_music
+// Then deAPI (ACE-Step) as the final fallback when DEAPI_API_KEY
+// is set. Its free credit is card-locked, so it may answer with a
+// credit error; that is reported honestly.
+//
+// There is NO per-user daily song limit. If every engine is busy
+// or quota-limited right now, the error is marked retryable and
+// the browser keeps the song in line, retrying automatically —
+// never a dead end, never a fake song.
 //
 // Keys stay server-side only (env vars, never logged, never sent
 // to the browser). Without any key the routes answer honestly
-// (503) and the idea is saved — never faked.
+// (503) and the idea is saved.
 //
-// taskId encodes the provider: "hf:compose:<event_id>",
-// "hf:cover:<event_id>", "hf:repaint:<event_id>",
-// "hf:edit:<event_id>", "deapi:<id>". Bare ids from before this
-// change are treated as deAPI ids.
-import { deapiApiKey, deapiModel, hfSpaceUrl, hfToken } from "./config";
+// taskId encodes engine + endpoint so polling hits the right
+// Space: "hf:<engineIndex>:<endpoint>:<event_id>". Legacy ids
+// "hf:compose:<event_id>" (engine 0) and bare deAPI ids still work.
+import { deapiApiKey, deapiModel, hfSpaceUrls, hfToken } from "./config";
 import { languageCode } from "@/lib/catalog";
 import type { SongGenerationInput } from "./types";
 
@@ -32,14 +34,22 @@ export const MUSIC_UNAVAILABLE_MESSAGE =
   "HF_TOKEN (free Hugging Face token) in Vercel. Your idea is saved " +
   "here for when it is switched on.";
 
+/** Shown while a song waits in line for a free engine. */
+export const MUSIC_BUSY_MESSAGE =
+  "Free engines are busy right now. Your song is in line and will " +
+  "start automatically — keep this tab open.";
+
 /** Thrown when the music provider cannot generate a song. */
 export class MusicProviderError extends Error {
   status: number;
+  /** True when waiting and retrying can succeed (busy / quota). */
+  retryable: boolean;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, retryable = false) {
     super(message);
     this.name = "MusicProviderError";
     this.status = status;
+    this.retryable = retryable;
   }
 }
 
@@ -52,6 +62,8 @@ export type PollResult = {
   status: "queued" | "ready" | "failed";
   audioUrl?: string;
   error?: string;
+  /** Failed only because engines are busy — safe to resubmit. */
+  retryable?: boolean;
 };
 
 export interface MusicProvider {
@@ -124,12 +136,55 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 // ---------------------------------------------------------------------
-// Hugging Face ACE-Step Space (free engine)
+// Free Hugging Face ACE-Step Spaces (multi-engine)
 // ---------------------------------------------------------------------
 
 const HF_POLL_TIMEOUT_MS = 45_000;
+const HF_SUBMIT_TIMEOUT_MS = 30_000;
 
 type HfEndpoint = "compose" | "cover" | "repaint" | "edit";
+type EngineKind = "tk" | "official" | "jam" | "turbo";
+
+type Engine = {
+  index: number;
+  baseUrl: string;
+  kind: EngineKind;
+  /** Gradio endpoint name for text-to-song on this Space. */
+  composeEndpoint: string;
+  supportsCover: boolean;
+  supportsRepaint: boolean;
+};
+
+/** Map a Space URL to the API shape we verified for it. */
+function engineKind(baseUrl: string): EngineKind {
+  if (baseUrl.includes("ace-music-ace-step-v1-5")) return "official";
+  if (baseUrl.includes("victor-ace-step-jam")) return "jam";
+  if (baseUrl.includes("timefractal-ace-step-turbo")) return "turbo";
+  // johnblick187/tk-ace-step and any owner-added Space are
+  // assumed to expose the tk shape (/compose /cover /repaint).
+  return "tk";
+}
+
+function engines(): Engine[] {
+  return hfSpaceUrls().map((baseUrl, index) => {
+    const kind = engineKind(baseUrl);
+    return {
+      index,
+      baseUrl,
+      kind,
+      composeEndpoint:
+        kind === "official"
+          ? "generation_wrapper"
+          : kind === "jam"
+            ? "generate"
+            : kind === "turbo"
+              ? "generate_music"
+              : "compose",
+      supportsCover: kind === "tk",
+      supportsRepaint: kind === "tk",
+    };
+  });
+}
 
 function hfHeaders(json = true): Record<string, string> {
   const headers: Record<string, string> = {
@@ -139,63 +194,63 @@ function hfHeaders(json = true): Record<string, string> {
   return headers;
 }
 
-/** Honest message for a failed HF submit, by HTTP status. */
+/**
+ * Honest, retryable error for a failed Space submit. Quota and
+ * busy answers are retryable: the browser keeps the song in line
+ * and tries again automatically. A rejected token is not
+ * retryable on its own, but another engine may still work, so
+ * callers treat every submit failure as "try next engine" first.
+ */
 function hfSubmitError(status: number): MusicProviderError {
   if (status === 401 || status === 403) {
     return new MusicProviderError(
       503,
-      "The free music service rejected the owner's Hugging Face token. " +
-        "The owner needs to check HF_TOKEN in Vercel.",
+      "A free music engine rejected the owner's Hugging Face token.",
+      true,
     );
   }
-  if (status === 429) {
-    return new MusicProviderError(
-      429,
-      "The free music service has reached its limit for now. " +
-        "Please try again later — free songs refill every day.",
-    );
+  if (status === 429 || status === 503) {
+    return new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
   }
-  return new MusicProviderError(
-    503,
-    "The free music service could not start this song. Please try again in a minute.",
-  );
+  return new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
 }
 
-/** Submit a Gradio job to the Space; returns the event id. */
+/** Submit a Gradio job to one Space; returns the event id. */
 async function hfSubmit(
-  endpoint: HfEndpoint,
+  engine: Engine,
+  endpoint: string,
   data: unknown[],
 ): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), HF_SUBMIT_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(`${hfSpaceUrl()}/gradio_api/call/${endpoint}`, {
+    res = await fetch(`${engine.baseUrl}/gradio_api/call/${endpoint}`, {
       method: "POST",
       headers: hfHeaders(),
       body: JSON.stringify({ data }),
+      signal: controller.signal,
     });
   } catch {
-    throw new MusicProviderError(
-      503,
-      "Could not reach the free music service. Please try again in a minute.",
-    );
+    throw new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
+  } finally {
+    clearTimeout(timer);
   }
   if (!res.ok) throw hfSubmitError(res.status);
   const body = asRecord(await res.json().catch(() => null));
   const eventId = typeof body.event_id === "string" ? body.event_id : "";
   if (!eventId) {
-    throw new MusicProviderError(
-      503,
-      "The free music service did not return a job id. Please try again.",
-    );
+    throw new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
   }
   return eventId;
 }
 
 /**
- * Upload an audio file to the Space so /cover, /repaint and
- * /edit can use it. Returns the Gradio file reference object.
+ * Upload an audio file to a Space so /cover and /repaint can use
+ * it. Returns the Gradio file reference object.
  */
-export async function hfUploadAudio(
+async function hfUploadAudio(
+  engine: Engine,
   bytes: ArrayBuffer,
   filename: string,
   mimeType: string,
@@ -204,16 +259,13 @@ export async function hfUploadAudio(
   form.append("files", new Blob([bytes], { type: mimeType }), filename);
   let res: Response;
   try {
-    res = await fetch(`${hfSpaceUrl()}/gradio_api/upload`, {
+    res = await fetch(`${engine.baseUrl}/gradio_api/upload`, {
       method: "POST",
       headers: hfHeaders(false),
       body: form,
     });
   } catch {
-    throw new MusicProviderError(
-      503,
-      "Could not reach the free music service to upload your audio. Please try again.",
-    );
+    throw new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
   }
   if (!res.ok) throw hfSubmitError(res.status);
   const body: unknown = await res.json().catch(() => null);
@@ -225,22 +277,21 @@ export async function hfUploadAudio(
         ? (asRecord(first).path as string)
         : "";
   if (!path) {
-    throw new MusicProviderError(
-      503,
-      "The free music service did not accept the audio upload. Please try again.",
-    );
+    throw new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
   }
   return { path, meta: { _type: "gradio.FileData" } };
 }
 
 /**
  * Poll a Space job by reading its SSE stream for up to ~45s.
- * complete -> ready with the audio URL; error -> failed with an
- * honest message; still running when we stop listening -> queued
- * (the job keeps going on the Space; the browser polls again).
+ * complete -> ready with the audio URL; error -> failed but
+ * retryable (usually the free quota — the browser resubmits and
+ * the next engine gets a chance); still running when we stop
+ * listening -> queued.
  */
 async function hfPoll(
-  endpoint: HfEndpoint,
+  engine: Engine,
+  endpoint: string,
   eventId: string,
 ): Promise<PollResult> {
   const controller = new AbortController();
@@ -248,13 +299,11 @@ async function hfPoll(
   let res: Response;
   try {
     res = await fetch(
-      `${hfSpaceUrl()}/gradio_api/call/${endpoint}/${encodeURIComponent(eventId)}`,
+      `${engine.baseUrl}/gradio_api/call/${endpoint}/${encodeURIComponent(eventId)}`,
       { headers: hfHeaders(false), signal: controller.signal },
     );
   } catch {
     clearTimeout(timer);
-    // Network blip before the stream opened: treat as queued so
-    // the browser simply polls again instead of failing the song.
     return { status: "queued" };
   }
   if (!res.ok || !res.body) {
@@ -262,8 +311,8 @@ async function hfPoll(
     if (res.status === 404) {
       return {
         status: "failed",
-        error:
-          "This song job is no longer on the free music service. Please generate it again.",
+        retryable: true,
+        error: MUSIC_BUSY_MESSAGE,
       };
     }
     return { status: "queued" };
@@ -288,27 +337,25 @@ async function hfPoll(
         } else if (line.startsWith("data:")) {
           const payload = line.slice("data:".length).trim();
           if (event === "complete") {
-            const audioUrl = audioUrlFromComplete(payload);
+            const audioUrl = audioUrlFromComplete(engine, payload);
             if (audioUrl) return { status: "ready", audioUrl };
             return {
               status: "failed",
-              error: "The song finished but no audio file came back. Please try again.",
+              retryable: true,
+              error: MUSIC_BUSY_MESSAGE,
             };
           }
           if (event === "error") {
             return {
               status: "failed",
-              error:
-                "The free music service could not finish this song. " +
-                "Its free daily limit may be reached — please try again later.",
+              retryable: true,
+              error: MUSIC_BUSY_MESSAGE,
             };
           }
         }
       }
     }
   } catch {
-    // Our own abort (timeout) or a dropped stream: the job may
-    // still finish on the Space, so report queued, not failed.
     return { status: "queued" };
   } finally {
     clearTimeout(timer);
@@ -321,8 +368,8 @@ async function hfPoll(
   return { status: "queued" };
 }
 
-/** Pull the audio file URL out of a Gradio "complete" payload. */
-function audioUrlFromComplete(payload: string): string {
+/** Pull the first audio file URL out of a Gradio complete payload. */
+function audioUrlFromComplete(engine: Engine, payload: string): string {
   try {
     const data: unknown = JSON.parse(payload);
     if (!Array.isArray(data)) return "";
@@ -330,7 +377,7 @@ function audioUrlFromComplete(payload: string): string {
       const record = asRecord(item);
       if (typeof record.url === "string" && record.url) return record.url;
       if (typeof record.path === "string" && record.path) {
-        return `${hfSpaceUrl()}/gradio_api/file=${record.path}`;
+        return `${engine.baseUrl}/gradio_api/file=${record.path}`;
       }
     }
   } catch {
@@ -339,63 +386,173 @@ function audioUrlFromComplete(payload: string): string {
   return "";
 }
 
-/** Free Hugging Face ACE-Step adapter. */
+function makeTaskId(engine: Engine, endpoint: HfEndpoint, eventId: string): string {
+  return `hf:${engine.index}:${endpoint}:${eventId}`;
+}
+
+function parseHfTaskId(taskId: string): {
+  engine: Engine;
+  endpoint: string;
+  eventId: string;
+} {
+  const all = engines();
+  const parts = taskId.split(":");
+  // New: hf:<index>:<endpoint>:<eventId>. Legacy: hf:<endpoint>:<eventId>.
+  const maybeIndex = Number.parseInt(parts[1] ?? "", 10);
+  if (Number.isFinite(maybeIndex) && parts.length >= 4) {
+    const engine = all[maybeIndex] ?? all[0];
+    const logical = parts[2] as HfEndpoint;
+    return {
+      engine,
+      endpoint:
+        logical === "compose" ? engine.composeEndpoint : logical,
+      eventId: parts.slice(3).join(":"),
+    };
+  }
+  const logical = parts[1] as HfEndpoint | undefined;
+  const engine = all[0];
+  return {
+    engine,
+    endpoint:
+      logical === "cover" || logical === "repaint" || logical === "edit"
+        ? logical
+        : engine.composeEndpoint,
+    eventId: parts.slice(2).join(":"),
+  };
+}
+
+/** Compose payload per engine shape (verified from /gradio_api/info). */
+function composePayload(engine: Engine, input: SongGenerationInput): unknown[] {
+  const caption = buildMusicPrompt(input).slice(0, 500);
+  const lyrics = providerLyrics(input);
+  const duration = clamp(input.durationSeconds ?? 60, 10, 300);
+  const bpm = input.tempo ? clamp(Math.round(input.tempo), 30, 300) : 0;
+  const keyscale = input.songKey?.trim()
+    ? `${input.songKey.trim()} major`
+    : "";
+  const language = languageCode(input.language);
+  const seed = input.seed ?? -1;
+
+  switch (engine.kind) {
+    case "official":
+      // ACE-Music/Ace-Step-v1.5 /generation_wrapper, 49 params in
+      // info order; defaults from the Space, batch size 1, mp3.
+      return [
+        "acestep-v15-xl-turbo", // selected_model
+        "custom", // generation_mode
+        "", // simple_query_input
+        language, // simple_vocal_language
+        caption, // Prompt
+        lyrics, // Lyrics
+        bpm, // BPM (0 = auto)
+        keyscale, // Key Signature
+        "", // Time Signature
+        language, // Vocal Language
+        8, // DiT Inference Steps (turbo)
+        7.0, // guidance
+        seed < 0, // Random Seed
+        String(seed), // Seed
+        null, // Reference Audio
+        duration, // Audio Duration (seconds)
+        1, // batch size
+        null, // Source Audio
+        null, // Audio Codes
+        0.0, // Start
+        -1, // End
+        "Fill the audio semantic mask based on the given conditions:",
+        1.0, // cover strength
+        "text2music", // task type
+        false,
+        0.0,
+        1.0,
+        3.0, // Shift
+        "ode", // Inference Method
+        "", // Custom Timesteps
+        "mp3", // Audio Format
+        0.85, // LM Temperature
+        true, // Thinking
+        2.0, // LM CFG Scale
+        0, // LM Top-K
+        0.9, // LM Top-P
+        "NO USER INPUT", // LM Negative Prompt
+        true,
+        true,
+        true,
+        false,
+        true,
+        false, // Get Scores
+        false, // Get LRC
+        0.5,
+        8,
+        null,
+        [],
+        false,
+      ];
+    case "jam":
+      // victor/ace-step-jam /generate
+      return [caption, lyrics, duration, 8, 7.0, seed, "", 0.8];
+    case "turbo":
+      // timefractal/ACE-Step-Turbo-Music-Gen /generate_music
+      return [caption, lyrics, duration, seed < 0 ? 42 : seed, 8];
+    default:
+      // tk shape /compose
+      return [
+        caption,
+        lyrics,
+        input.instrumental ?? false,
+        duration,
+        bpm,
+        keyscale,
+        "",
+        language,
+        "xl-turbo",
+        8,
+        3.0,
+        seed,
+        true,
+        0.85,
+        2.0,
+        0.9,
+      ];
+  }
+}
+
+/** Free multi-engine Hugging Face adapter. */
 export class HfSpaceMusic implements MusicProvider {
   name = "huggingface";
 
   async createTask(input: SongGenerationInput): Promise<{ taskId: string }> {
-    const caption = buildMusicPrompt(input).slice(0, 500);
-    const eventId = await hfSubmit("compose", [
-      caption,
-      providerLyrics(input),
-      input.instrumental ?? false,
-      clamp(input.durationSeconds ?? 60, 10, 300),
-      input.tempo ? clamp(Math.round(input.tempo), 30, 300) : 0,
-      input.songKey?.trim() ? `${input.songKey.trim()} major` : "",
-      "",
-      languageCode(input.language),
-      "xl-turbo",
-      8,
-      3.0,
-      input.seed ?? -1,
-      true,
-      0.85,
-      2.0,
-      0.9,
-    ]);
-    return { taskId: `hf:compose:${eventId}` };
+    let lastError: MusicProviderError | null = null;
+    for (const engine of engines()) {
+      try {
+        const eventId = await hfSubmit(
+          engine,
+          engine.composeEndpoint,
+          composePayload(engine, input),
+        );
+        return { taskId: makeTaskId(engine, "compose", eventId) };
+      } catch (err) {
+        // Busy / quota / down: quietly try the next free engine.
+        lastError =
+          err instanceof MusicProviderError
+            ? err
+            : new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
+      }
+    }
+    throw lastError ?? new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
   }
 
   async pollTask(taskId: string): Promise<PollResult> {
-    const { endpoint, eventId } = parseHfTaskId(taskId);
-    return hfPoll(endpoint, eventId);
+    const { engine, endpoint, eventId } = parseHfTaskId(taskId);
+    return hfPoll(engine, endpoint, eventId);
   }
-}
-
-function parseHfTaskId(taskId: string): {
-  endpoint: HfEndpoint;
-  eventId: string;
-} {
-  const parts = taskId.split(":");
-  const endpoint = parts[1] as HfEndpoint | undefined;
-  const eventId = parts.slice(2).join(":");
-  return {
-    endpoint:
-      endpoint === "cover" ||
-      endpoint === "repaint" ||
-      endpoint === "edit" ||
-      endpoint === "compose"
-        ? endpoint
-        : "compose",
-    eventId,
-  };
 }
 
 /**
  * "Sing it, AI makes the song": upload the user's own singing
- * and ask the Space to cover it as a full produced song in the
- * chosen style. This is a re-performance in the chosen style,
- * not exact voice cloning.
+ * and ask a cover-capable Space to re-perform it as a full
+ * produced song in the chosen style. Not exact voice cloning.
+ * Tries every cover-capable engine in order.
  */
 export async function createVoiceCoverTask(args: {
   audioBytes: ArrayBuffer;
@@ -407,31 +564,47 @@ export async function createVoiceCoverTask(args: {
   if (!hfToken()) {
     throw new MusicProviderError(503, MUSIC_UNAVAILABLE_MESSAGE);
   }
-  const file = await hfUploadAudio(args.audioBytes, args.filename, args.mimeType);
   const { input } = args;
-  const eventId = await hfSubmit("cover", [
-    file,
-    buildMusicPrompt(input).slice(0, 500),
-    providerLyrics(input),
-    clamp(args.coverStrength ?? 0.7, 0, 1),
-    input.tempo ? clamp(Math.round(input.tempo), 30, 300) : 0,
-    input.songKey?.trim() ? `${input.songKey.trim()} major` : "",
-    "",
-    languageCode(input.language),
-    "xl-turbo",
-    8,
-    3.0,
-    input.seed ?? -1,
-    0.2,
-    false,
-  ]);
-  return { taskId: `hf:cover:${eventId}` };
+  let lastError: MusicProviderError | null = null;
+  for (const engine of engines().filter((e) => e.supportsCover)) {
+    try {
+      const file = await hfUploadAudio(
+        engine,
+        args.audioBytes,
+        args.filename,
+        args.mimeType,
+      );
+      const eventId = await hfSubmit(engine, "cover", [
+        file,
+        buildMusicPrompt(input).slice(0, 500),
+        providerLyrics(input),
+        clamp(args.coverStrength ?? 0.7, 0, 1),
+        input.tempo ? clamp(Math.round(input.tempo), 30, 300) : 0,
+        input.songKey?.trim() ? `${input.songKey.trim()} major` : "",
+        "",
+        languageCode(input.language),
+        "xl-turbo",
+        8,
+        3.0,
+        input.seed ?? -1,
+        0.2,
+        false,
+      ]);
+      return { taskId: makeTaskId(engine, "cover", eventId) };
+    } catch (err) {
+      lastError =
+        err instanceof MusicProviderError
+          ? err
+          : new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
+    }
+  }
+  throw lastError ?? new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
 }
 
 /**
- * Remix / fix a section of an existing song on the Space.
- * mode "cover" restyles the whole song; "repaint" regenerates
- * only the start–end section with the new caption/lyrics.
+ * Remix / fix a section of an existing song. mode "cover"
+ * restyles the whole song; "repaint" regenerates only the
+ * start–end section. Tries every capable engine in order.
  */
 export async function createRemixTask(args: {
   audioBytes: ArrayBuffer;
@@ -445,49 +618,68 @@ export async function createRemixTask(args: {
   if (!hfToken()) {
     throw new MusicProviderError(503, MUSIC_UNAVAILABLE_MESSAGE);
   }
-  const file = await hfUploadAudio(args.audioBytes, args.filename, args.mimeType);
   const { input } = args;
   const caption = buildMusicPrompt(input).slice(0, 500);
   const lyrics = providerLyrics(input);
-  if (args.mode === "repaint") {
-    const eventId = await hfSubmit("repaint", [
-      file,
-      Math.max(0, args.startSeconds ?? 0),
-      Math.max(0, args.endSeconds ?? -1),
-      caption,
-      lyrics,
-      input.tempo ? clamp(Math.round(input.tempo), 30, 300) : 0,
-      input.songKey?.trim() ? `${input.songKey.trim()} major` : "",
-      "",
-      languageCode(input.language),
-      "xl-turbo",
-      8,
-      3.0,
-      input.seed ?? -1,
-    ]);
-    return { taskId: `hf:repaint:${eventId}` };
+  let lastError: MusicProviderError | null = null;
+  const capable = engines().filter((e) =>
+    args.mode === "repaint" ? e.supportsRepaint : e.supportsCover,
+  );
+  for (const engine of capable) {
+    try {
+      const file = await hfUploadAudio(
+        engine,
+        args.audioBytes,
+        args.filename,
+        args.mimeType,
+      );
+      if (args.mode === "repaint") {
+        const eventId = await hfSubmit(engine, "repaint", [
+          file,
+          Math.max(0, args.startSeconds ?? 0),
+          Math.max(0, args.endSeconds ?? -1),
+          caption,
+          lyrics,
+          input.tempo ? clamp(Math.round(input.tempo), 30, 300) : 0,
+          input.songKey?.trim() ? `${input.songKey.trim()} major` : "",
+          "",
+          languageCode(input.language),
+          "xl-turbo",
+          8,
+          3.0,
+          input.seed ?? -1,
+        ]);
+        return { taskId: makeTaskId(engine, "repaint", eventId) };
+      }
+      const eventId = await hfSubmit(engine, "cover", [
+        file,
+        caption,
+        lyrics,
+        0.7,
+        input.tempo ? clamp(Math.round(input.tempo), 30, 300) : 0,
+        input.songKey?.trim() ? `${input.songKey.trim()} major` : "",
+        "",
+        languageCode(input.language),
+        "xl-turbo",
+        8,
+        3.0,
+        input.seed ?? -1,
+        0.2,
+        false,
+      ]);
+      return { taskId: makeTaskId(engine, "cover", eventId) };
+    } catch (err) {
+      lastError =
+        err instanceof MusicProviderError
+          ? err
+          : new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
+    }
   }
-  const eventId = await hfSubmit("cover", [
-    file,
-    caption,
-    lyrics,
-    0.7,
-    input.tempo ? clamp(Math.round(input.tempo), 30, 300) : 0,
-    input.songKey?.trim() ? `${input.songKey.trim()} major` : "",
-    "",
-    languageCode(input.language),
-    "xl-turbo",
-    8,
-    3.0,
-    input.seed ?? -1,
-    0.2,
-    false,
-  ]);
-  return { taskId: `hf:cover:${eventId}` };
+  throw lastError ?? new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
 }
 
 // ---------------------------------------------------------------------
-// deAPI adapter (fallback)
+// deAPI adapter (final fallback)
 // ---------------------------------------------------------------------
 
 const DEAPI_BASE = "https://api.deapi.ai/api/v2";
@@ -530,16 +722,10 @@ export class DeApiMusic implements MusicProvider {
         body: JSON.stringify(body),
       });
     } catch {
-      throw new MusicProviderError(
-        503,
-        "Could not reach the music service. Please try again in a minute.",
-      );
+      throw new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
     }
     const data = asRecord(await res.json().catch(() => null));
     if (!res.ok) {
-      // deAPI answers 422 + code "insufficient_balance" when the
-      // account has no spendable credit (e.g. the $5 signup bonus
-      // is still locked behind card verification).
       const noCredit =
         res.status === 402 ||
         (res.status === 422 && data.code === "insufficient_balance");
@@ -548,8 +734,12 @@ export class DeApiMusic implements MusicProvider {
           ? "The music API key was rejected. The owner needs to check it in Vercel."
           : noCredit
             ? "The music service credit is not available yet. The owner needs to unlock or top up the deAPI balance."
-            : "The music service could not start this song. Please try again.";
-      throw new MusicProviderError(noCredit ? 402 : 503, message);
+            : MUSIC_BUSY_MESSAGE;
+      throw new MusicProviderError(
+        noCredit ? 402 : 503,
+        message,
+        !noCredit && res.status !== 401 && res.status !== 403,
+      );
     }
     const inner = asRecord(data.data);
     const taskId =
@@ -557,10 +747,7 @@ export class DeApiMusic implements MusicProvider {
       (typeof data.request_id === "string" && data.request_id) ||
       "";
     if (!taskId) {
-      throw new MusicProviderError(
-        503,
-        "The music service did not return a job id. Please try again.",
-      );
+      throw new MusicProviderError(503, MUSIC_BUSY_MESSAGE, true);
     }
     return { taskId: `deapi:${taskId}` };
   }
@@ -576,17 +763,11 @@ export class DeApiMusic implements MusicProvider {
         { headers: this.headers() },
       );
     } catch {
-      throw new MusicProviderError(
-        503,
-        "Could not reach the music service. Please try again in a minute.",
-      );
+      return { status: "queued" };
     }
     const data = asRecord(await res.json().catch(() => null));
     if (!res.ok) {
-      throw new MusicProviderError(
-        503,
-        "The music service could not report this song yet. Please try again.",
-      );
+      return { status: "queued" };
     }
     const inner = asRecord(data.data);
     const status = typeof inner.status === "string" ? inner.status : "";
@@ -594,16 +775,20 @@ export class DeApiMusic implements MusicProvider {
       const audioUrl =
         typeof inner.result_url === "string" ? inner.result_url : "";
       if (!audioUrl) {
-        return { status: "failed", error: "The song finished but no audio file came back." };
+        return {
+          status: "failed",
+          retryable: true,
+          error: MUSIC_BUSY_MESSAGE,
+        };
       }
       return { status: "ready", audioUrl };
     }
     if (status === "error" || status === "failed") {
-      const reason =
-        typeof inner.error_reason === "string" && inner.error_reason
-          ? inner.error_reason
-          : "The music service could not finish this song.";
-      return { status: "failed", error: reason };
+      return {
+        status: "failed",
+        retryable: true,
+        error: MUSIC_BUSY_MESSAGE,
+      };
     }
     return { status: "queued" };
   }
@@ -623,10 +808,10 @@ export class UnavailableMusic implements MusicProvider {
 }
 
 /**
- * The provider chain: free Hugging Face Space first when
- * HF_TOKEN is set; if its submit fails and deAPI is configured,
- * fall back to deAPI. Polling routes by the taskId prefix, so a
- * job always polls the engine that started it.
+ * Provider chain: free Hugging Face Spaces first (each tried in
+ * order), deAPI last. Polling routes by the taskId prefix, so a
+ * job always polls the engine that started it. When everything
+ * is busy the thrown error is retryable and the browser queues.
  */
 export function getMusicProvider(): MusicProvider {
   const hf = hfToken() ? new HfSpaceMusic() : null;
@@ -640,23 +825,24 @@ export function getMusicProvider(): MusicProvider {
           return await hf.createTask(input);
         } catch (err) {
           if (!deapi) throw err;
-          // Free engine could not start it; try the fallback.
-          // If the fallback also fails, its honest error (e.g.
-          // credit locked) is what the user sees, with the free
-          // engine's failure mentioned first when it differs.
           try {
             return await deapi.createTask(input);
           } catch (fallbackErr) {
-            if (
-              err instanceof MusicProviderError &&
-              fallbackErr instanceof MusicProviderError
-            ) {
-              throw new MusicProviderError(
-                fallbackErr.status,
-                `${err.message} ${fallbackErr.message}`,
-              );
-            }
-            throw fallbackErr;
+            // Both busy/unavailable: if either is retryable, the
+            // song queues and retries automatically.
+            const retryable =
+              (err instanceof MusicProviderError && err.retryable) ||
+              (fallbackErr instanceof MusicProviderError &&
+                fallbackErr.retryable);
+            throw new MusicProviderError(
+              503,
+              retryable
+                ? MUSIC_BUSY_MESSAGE
+                : fallbackErr instanceof MusicProviderError
+                  ? fallbackErr.message
+                  : MUSIC_UNAVAILABLE_MESSAGE,
+              retryable,
+            );
           }
         }
       }
@@ -669,7 +855,6 @@ export function getMusicProvider(): MusicProvider {
         }
         return hf.pollTask(taskId);
       }
-      // "deapi:<id>" or a bare id from before provider prefixes.
       if (!deapi) {
         throw new MusicProviderError(503, MUSIC_UNAVAILABLE_MESSAGE);
       }

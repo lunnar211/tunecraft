@@ -19,8 +19,15 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { ChipGroup, SingleChips, toggleInList } from "@/components/Chips";
 import { GENRES, INSTRUMENTS, LANGUAGES, MOODS, VOICES } from "@/lib/catalog";
-import type { Song, SongVoice } from "@/lib/ai/types";
-import { guestCanGenerate, saveSessionSong } from "@/lib/sessionSongs";
+import type { SongVoice } from "@/lib/ai/types";
+import { saveSessionSong } from "@/lib/sessionSongs";
+import {
+  outcomeFromResponse,
+  QUEUED_MESSAGE,
+  submitWithQueueRetry,
+  type SubmitOutcome,
+} from "@/lib/jobQueue";
+import Link from "next/link";
 import { downloadAudioLabel, downloadMp3 } from "@/lib/downloads";
 import { usePlayer } from "@/lib/player";
 import { useSongJob } from "@/lib/useSongJob";
@@ -197,7 +204,13 @@ function PitchPractice() {
 
 function VoiceContent() {
   const { playSong } = usePlayer();
-  const { job, setJob, pollNote, setPollNote } = useSongJob();
+  const { job, setJob, pollNote, setPollNote } = useSongJob({
+    onRetryable: () => {
+      void handleSubmit(true);
+    },
+  });
+  const [queued, setQueued] = useState(false);
+  const cancelQueueRef = useRef(false);
 
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -283,56 +296,72 @@ function VoiceContent() {
     recorderRef.current?.stop();
   }
 
-  async function handleSubmit() {
-    if (!audioFile || submitting) return;
-    if (!guestCanGenerate()) {
-      setNotice(
-        "You have used today's free songs on this device. The free daily limit resets tomorrow.",
-      );
-      return;
-    }
+  async function handleSubmit(isResubmit = false) {
+    if (!audioFile || (submitting && !isResubmit)) return;
     setSubmitting(true);
-    setNotice(null);
-    setPollNote(null);
-    setDownloadNote(null);
-    setJob(null);
-    try {
-      const form = new FormData();
-      form.append("audio", audioFile);
-      form.append("title", title.trim() || "My Voice Song");
-      form.append(
-        "idea",
-        idea.trim() || "Turn my singing into a full produced song",
-      );
-      form.append("lyrics", lyrics.trim());
-      form.append("language", language);
-      form.append("mood", mood);
-      form.append("voice", voice);
-      form.append("genres", JSON.stringify(genres));
-      form.append("instruments", JSON.stringify(instruments));
-      const res = await fetch("/api/songs/voice", {
-        method: "POST",
-        body: form,
-      });
-      const data = (await res.json().catch(() => null)) as
-        | (Song & { error?: string; message?: string })
-        | null;
-      if (!res.ok || !data || typeof data.id !== "string") {
-        setNotice(
-          data?.message ??
-            "The music service could not start your song. Please try again.",
+    if (!isResubmit) {
+      setNotice(null);
+      setPollNote(null);
+      setDownloadNote(null);
+      setJob(null);
+      cancelQueueRef.current = false;
+    }
+    const submitOnce = async (): Promise<SubmitOutcome> => {
+      try {
+        const form = new FormData();
+        form.append("audio", audioFile);
+        form.append("title", title.trim() || "My Voice Song");
+        form.append(
+          "idea",
+          idea.trim() || "Turn my singing into a full produced song",
         );
+        form.append("lyrics", lyrics.trim());
+        form.append("language", language);
+        form.append("mood", mood);
+        form.append("voice", voice);
+        form.append("genres", JSON.stringify(genres));
+        form.append("instruments", JSON.stringify(instruments));
+        const res = await fetch("/api/songs/voice", {
+          method: "POST",
+          body: form,
+        });
+        return await outcomeFromResponse(res);
+      } catch {
+        return {
+          ok: false,
+          busy: false,
+          message:
+            "Could not reach the song service. Check your connection and try again.",
+        };
+      }
+    };
+    try {
+      const outcome = await submitWithQueueRetry(submitOnce, {
+        onQueued: () => {
+          setQueued(true);
+          setNotice(QUEUED_MESSAGE);
+        },
+        isCancelled: () => cancelQueueRef.current,
+      });
+      setQueued(false);
+      if (!outcome.ok) {
+        setNotice(outcome.message);
         return;
       }
-      if (data.source === "local") saveSessionSong(data);
-      setJob(data);
-    } catch {
-      setNotice(
-        "Could not reach the song service. Check your connection and try again.",
-      );
+      setNotice(null);
+      if (outcome.song.source === "local") saveSessionSong(outcome.song);
+      setJob(outcome.song);
     } finally {
       setSubmitting(false);
+      setQueued(false);
     }
+  }
+
+  function handleCancelQueue() {
+    cancelQueueRef.current = true;
+    setQueued(false);
+    setSubmitting(false);
+    setNotice("Cancelled. Your recording is still here — try any time.");
   }
 
   async function handleDownload() {
@@ -555,6 +584,25 @@ function VoiceContent() {
               Record or upload your singing first.
             </p>
           )}
+          {queued && (
+            <p role="status" className="mt-3 text-sm text-amber-400">
+              {QUEUED_MESSAGE}{" "}
+              <button
+                type="button"
+                onClick={handleCancelQueue}
+                className="font-semibold underline underline-offset-2"
+              >
+                Cancel
+              </button>
+            </p>
+          )}
+          <p className="mt-4 text-sm text-muted">
+            Want a stronger singing voice? Train free with the{" "}
+            <Link href="/coach" className="font-semibold text-violet-accent underline underline-offset-2">
+              Voice Coach + AI Instructor
+            </Link>
+            .
+          </p>
         </div>
 
         {job && (

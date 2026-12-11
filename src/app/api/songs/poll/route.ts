@@ -146,7 +146,12 @@ export async function POST(req: Request) {
       .from("songs")
       .update({ status: "failed", error: message })
       .eq("id", songId);
-    return Response.json({ ...song, status: "failed" as const, error: message });
+    return Response.json({
+      ...song,
+      status: "failed" as const,
+      error: message,
+      retryable: result.retryable === true,
+    });
   }
 
   // Ready: download the audio and copy it into the user's library.
