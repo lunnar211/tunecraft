@@ -4,7 +4,7 @@
 
 export type SongStatus = "queued" | "generating" | "saving" | "ready" | "failed";
 
-export type SongVoice = "male" | "female";
+export type SongVoice = "male" | "female" | "duet" | "choir";
 
 /** A song, whether it lives in Supabase or only on this device. */
 export type Song = {
@@ -46,6 +46,10 @@ export type SongGenerationInput = {
   title?: string;
   lyrics?: string;
   styleTags?: string[];
+  /** Chosen genres (also merged into styleTags for storage). */
+  genres?: string[];
+  /** Chosen instruments; they go into the provider caption. */
+  instruments?: string[];
   mood?: string;
   language: string;
   voice?: SongVoice;

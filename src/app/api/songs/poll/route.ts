@@ -18,9 +18,9 @@ import { isMusicAvailable } from "@/lib/ai/config";
 import { rowToSong } from "@/lib/songs";
 import { createClient } from "@/lib/supabase/server";
 
-export const maxDuration = 120;
+export const maxDuration = 60;
 
-const DOWNLOAD_TIMEOUT_MS = 60_000;
+const DOWNLOAD_TIMEOUT_MS = 30_000;
 
 /** Narrow an unknown value to a string, or return null. */
 function asString(value: unknown): string | null {
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     );
   }
 
-  // Without DEAPI_API_KEY no job can be running. Answer honestly
+  // Without HF_TOKEN or DEAPI_API_KEY no job can be running. Answer honestly
   // before touching the database.
   if (!isMusicAvailable()) {
     return Response.json(
@@ -166,11 +166,14 @@ export async function POST(req: Request) {
         throw new Error(`Audio download failed (${res.status}).`);
       }
       const bytes = await res.arrayBuffer();
-      const storagePath = `${userId}/${songId}.mp3`;
+      // Keep the real format: the free HF engine returns WAV,
+      // deAPI returns MP3. Never mislabel one as the other.
+      const isWav = /\.wav(\?|$)/i.test(audioUrl);
+      const storagePath = `${userId}/${songId}.${isWav ? "wav" : "mp3"}`;
       const { error: uploadError } = await supabase.storage
         .from("songs")
         .upload(storagePath, bytes, {
-          contentType: "audio/mpeg",
+          contentType: isWav ? "audio/wav" : "audio/mpeg",
           upsert: false,
         });
       if (uploadError) {

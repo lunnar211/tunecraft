@@ -1,24 +1,18 @@
 // POST /api/songs/generate — start a song generation job.
-// Signed-in users get a row in Supabase (daily limit 5) and the
-// job keeps running if they leave the page. Guests get a local
-// song back (the browser saves it to localStorage) with no DB row.
-// Never returns a fake audio URL: audioUrl is always null until
-// the provider really finishes the song (see /api/songs/poll).
+// Engine order: free Hugging Face ACE-Step Space (HF_TOKEN),
+// then deAPI (DEAPI_API_KEY) as fallback. Signed-in users get a
+// row in Supabase (daily limit 5); guests get a local song the
+// browser saves on their device. Never returns a fake audio
+// URL: audioUrl is always null until the provider really
+// finishes the song (see /api/songs/poll).
 import {
   buildMusicPrompt,
   getMusicProvider,
   MUSIC_UNAVAILABLE_MESSAGE,
-  MusicProviderError,
 } from "@/lib/ai/music";
 import { isMusicAvailable } from "@/lib/ai/config";
-import type { Song, SongGenerationInput, SongVoice } from "@/lib/ai/types";
-import {
-  rowToSong,
-  signedInCanGenerate,
-  songInsertValues,
-  songsGeneratedToday,
-} from "@/lib/songs";
-import { createClient } from "@/lib/supabase/server";
+import type { SongGenerationInput, SongVoice } from "@/lib/ai/types";
+import { startSongJob } from "@/lib/songJobs";
 
 export const maxDuration = 60;
 
@@ -28,17 +22,24 @@ class GenerationValidationError extends Error {}
 const MAX_IDEA_LENGTH = 500;
 const MAX_LYRICS_LENGTH = 20000;
 const MAX_TITLE_LENGTH = 200;
+const MAX_TAGS = 40;
+const MAX_TAG_LENGTH = 60;
 
-/** Narrow an unknown value to a string, or return null. */
 function asString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-/** Narrow an unknown value to a string array (keeps only strings). */
-function asStringArray(value: unknown): string[] {
+/** String array with count/length caps, for tags/genres/instruments. */
+function asTagArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === "string");
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim().slice(0, MAX_TAG_LENGTH))
+    .filter(Boolean)
+    .slice(0, MAX_TAGS);
 }
+
+const VOICES: SongVoice[] = ["male", "female", "duet", "choir"];
 
 /** Check a request body against SongGenerationInput. */
 function parseGenerationInput(body: unknown): SongGenerationInput {
@@ -115,10 +116,11 @@ function parseGenerationInput(body: unknown): SongGenerationInput {
   const voice = record.voice;
   if (
     voice !== undefined &&
-    voice !== "male" &&
-    voice !== "female"
+    (typeof voice !== "string" || !VOICES.includes(voice as SongVoice))
   ) {
-    throw new GenerationValidationError('Voice must be "male" or "female".');
+    throw new GenerationValidationError(
+      'Voice must be "male", "female", "duet" or "choir".',
+    );
   }
   const seed = record.seed;
   if (
@@ -132,7 +134,9 @@ function parseGenerationInput(body: unknown): SongGenerationInput {
     idea,
     title,
     lyrics: lyrics || undefined,
-    styleTags: asStringArray(record.styleTags),
+    styleTags: asTagArray(record.styleTags),
+    genres: asTagArray(record.genres),
+    instruments: asTagArray(record.instruments),
     mood: asString(record.mood)?.trim() || undefined,
     language,
     voice: (voice as SongVoice | undefined) ?? undefined,
@@ -157,9 +161,9 @@ function titleFromIdea(idea: string): string {
 }
 
 export async function POST(req: Request) {
-  // Without DEAPI_API_KEY there is no provider to call. Answer
-  // honestly BEFORE touching the database, so no failed rows
-  // pile up in anyone's library.
+  // Without HF_TOKEN or DEAPI_API_KEY there is no provider to
+  // call. Answer honestly BEFORE touching the database, so no
+  // failed rows pile up in anyone's library.
   if (!isMusicAvailable()) {
     return Response.json(
       { error: "unavailable", message: MUSIC_UNAVAILABLE_MESSAGE },
@@ -191,174 +195,34 @@ export async function POST(req: Request) {
   }
 
   const provider = getMusicProvider();
-
-  // Who is calling? A signed-in user gets a DB row; a guest gets
-  // a local song the browser saves on their own device.
-  const supabase = await createClient();
-  let userId: string | null = null;
-  if (supabase) {
-    try {
-      const { data } = await supabase.auth.getUser();
-      userId = data.user?.id ?? null;
-    } catch {
-      userId = null;
-    }
-  }
-
   const title = input.title ?? titleFromIdea(input.idea);
   const prompt = buildMusicPrompt(input);
   const lyrics = input.mode === "custom" ? (input.lyrics ?? "") : "";
+  // Genres + instruments are stored with the style tags so the
+  // library and recommendations can learn what the user likes.
+  const styleTags = [
+    ...new Set([
+      ...(input.genres ?? []),
+      ...(input.instruments ?? []),
+      ...(input.styleTags ?? []),
+    ]),
+  ];
 
-  // --- signed-in (DB) mode -------------------------------------------
-  if (supabase && userId) {
-    // songsGeneratedToday takes a minimal client shape (the real
-    // client's query builder is thenable, not a Promise), so pass
-    // a thin adapter that resolves the count query itself.
-    const todayCount = await songsGeneratedToday(
-      {
-        from: (table: string) => ({
-          select: (
-            columns: string,
-            options?: { count?: "exact"; head?: boolean },
-          ) => ({
-            eq: (column: string, value: string) => ({
-              gte: async (gteColumn: string, gteValue: string) => {
-                const { count, error } = await supabase
-                  .from(table)
-                  .select(columns, options)
-                  .eq(column, value)
-                  .gte(gteColumn, gteValue);
-                return { count, error };
-              },
-            }),
-          }),
-        }),
-      },
-      userId,
-    );
-    if (!signedInCanGenerate(todayCount)) {
-      return Response.json(
-        {
-          error: "limit",
-          message:
-            "You've reached today's limit of 5 songs. Please try again tomorrow.",
-        },
-        { status: 429 },
-      );
-    }
-
-    const { data: inserted, error: insertError } = await supabase
-      .from("songs")
-      .insert(
-        songInsertValues({
-          ownerId: userId,
-          title,
-          prompt,
-          lyrics,
-          language: input.language,
-          styleTags: input.styleTags ?? [],
-          mood: input.mood ?? null,
-          voice: input.voice ?? null,
-          tempo: input.tempo ?? null,
-          songKey: input.songKey ?? null,
-          durationSeconds: input.durationSeconds ?? null,
-          instrumental: input.instrumental ?? false,
-          provider: provider.name,
-          providerTaskId: null,
-        }),
-      )
-      .select()
-      .single();
-    if (insertError || !inserted) {
-      console.error("Song insert failed:", insertError?.message ?? "no row");
-      return Response.json(
-        {
-          error: "db",
-          message: "Could not save your song. Please try again.",
-        },
-        { status: 500 },
-      );
-    }
-    const songRow = inserted;
-    const songId = songRow.id as string;
-
-    let taskId: string;
-    try {
-      ({ taskId } = await provider.createTask(input));
-    } catch (err) {
-      // The job never started: mark the row failed with the honest
-      // reason and tell the browser the service is unavailable.
-      const message =
-        err instanceof MusicProviderError
-          ? err.message
-          : MUSIC_UNAVAILABLE_MESSAGE;
-      await supabase
-        .from("songs")
-        .update({ status: "failed", error: message })
-        .eq("id", songId);
-      return Response.json(
-        { error: "service_unavailable", message },
-        { status: 503 },
-      );
-    }
-
-    const { data: updated, error: updateError } = await supabase
-      .from("songs")
-      .update({ provider_task_id: taskId })
-      .eq("id", songId)
-      .select()
-      .single();
-    if (updateError || !updated) {
-      console.error("Song task id update failed:", updateError?.message);
-      // The task exists at the provider, so return the queued song
-      // with the task id even though the row update failed — the
-      // browser can still poll with the task id.
-      return Response.json(rowToSong({ ...songRow, provider_task_id: taskId }));
-    }
-    return Response.json(rowToSong(updated));
-  }
-
-  // --- guest (local) mode --------------------------------------------
-  let taskId: string;
-  try {
-    ({ taskId } = await provider.createTask(input));
-  } catch (err) {
-    return Response.json(
-      {
-        error: "service_unavailable",
-        message:
-          err instanceof MusicProviderError
-            ? err.message
-            : MUSIC_UNAVAILABLE_MESSAGE,
-      },
-      { status: 503 },
-    );
-  }
-
-  const localSong: Song = {
-    id: crypto.randomUUID(),
-    title,
-    prompt,
-    lyrics,
-    language: input.language,
-    styleTags: input.styleTags ?? [],
-    mood: input.mood ?? null,
-    voice: input.voice ?? null,
-    tempo: input.tempo ?? null,
-    songKey: input.songKey ?? null,
-    durationSeconds: input.durationSeconds ?? null,
-    instrumental: input.instrumental ?? false,
-    status: "queued",
-    audioUrl: null,
-    audioPath: null,
-    coverUrl: null,
-    lrc: null,
-    providerTaskId: taskId,
-    error: null,
-    isFavorite: false,
-    isPublic: false,
-    createdAt: new Date().toISOString(),
-    source: "local",
-  };
-  return Response.json(localSong);
+  return startSongJob(
+    {
+      title,
+      prompt,
+      lyrics,
+      language: input.language,
+      styleTags,
+      mood: input.mood ?? null,
+      voice: input.voice ?? null,
+      tempo: input.tempo ?? null,
+      songKey: input.songKey ?? null,
+      durationSeconds: input.durationSeconds ?? null,
+      instrumental: input.instrumental ?? false,
+      providerName: provider.name,
+    },
+    () => provider.createTask(input),
+  );
 }

@@ -51,11 +51,26 @@ export async function resolveAudioUrl(song: Song): Promise<string | null> {
 
 export type Mp3DownloadResult = "saved" | "opened" | "failed";
 
-/** Download the MP3. Returns how it ended so the page can say so honestly. */
+/**
+ * Real audio format of a song, from its URL/path. The free HF
+ * engine returns WAV; deAPI returns MP3. Never mislabel one as
+ * the other.
+ */
+export function audioExtension(song: Song): "wav" | "mp3" {
+  const source = `${song.audioPath ?? ""} ${song.audioUrl ?? ""}`;
+  return /\.wav(\?|\s|$)/i.test(source) ? "wav" : "mp3";
+}
+
+/** Button label that matches the real file format. */
+export function downloadAudioLabel(song: Song): string {
+  return `Download ${audioExtension(song).toUpperCase()}`;
+}
+
+/** Download the audio file. Returns how it ended, honestly. */
 export async function downloadMp3(song: Song): Promise<Mp3DownloadResult> {
   const url = await resolveAudioUrl(song);
   if (!url) return "failed";
-  const filename = safeFileName(song.title, "mp3");
+  const filename = safeFileName(song.title, audioExtension(song));
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`Audio download failed (${res.status}).`);

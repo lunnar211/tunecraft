@@ -29,12 +29,30 @@ export function deapiModel(): string {
 }
 
 /**
- * Song generation runs on deAPI (ACE-Step) when the owner has
- * added DEAPI_API_KEY in Vercel. Without the key the routes
- * answer honestly instead of faking a song.
+ * Hugging Face token for the free ACE-Step Space engine.
+ * Server only. Create one at huggingface.co/settings/tokens
+ * (Read type is enough) and add it in Vercel as HF_TOKEN.
+ */
+export function hfToken(): string {
+  return process.env.HF_TOKEN ?? "";
+}
+
+/** The ACE-Step Space that makes songs for free (ZeroGPU). */
+export function hfSpaceUrl(): string {
+  return (
+    process.env.HF_SPACE_URL ??
+    "https://johnblick187-tk-ace-step.hf.space"
+  ).replace(/\/$/, "");
+}
+
+/**
+ * Song generation runs on the free Hugging Face ACE-Step Space
+ * when HF_TOKEN is set, with deAPI as a fallback when
+ * DEAPI_API_KEY is set. Without either key the routes answer
+ * honestly instead of faking a song.
  */
 export function isMusicAvailable(): boolean {
-  return Boolean(deapiApiKey());
+  return Boolean(hfToken() || deapiApiKey());
 }
 
 /** Which lyrics provider answers first. Gemini first, Groq as fallback. */
