@@ -35,7 +35,18 @@ export function getSessionSongs(): Song[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw === cachedRaw) return cachedSongs;
     cachedRaw = raw;
-    cachedSongs = raw ? (JSON.parse(raw) as Song[]) : EMPTY_SONGS;
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    cachedSongs = Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is Song =>
+            typeof item === "object" &&
+            item !== null &&
+            typeof (item as Song).id === "string" &&
+            typeof (item as Song).title === "string" &&
+            typeof (item as Song).createdAt === "string" &&
+            Array.isArray((item as Song).styleTags),
+        )
+      : EMPTY_SONGS;
     return cachedSongs;
   } catch {
     return EMPTY_SONGS;

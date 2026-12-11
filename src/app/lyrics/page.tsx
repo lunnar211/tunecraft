@@ -61,7 +61,16 @@ const labelClass = "mb-1.5 block text-sm font-medium";
 function readLocalDrafts(): LocalDraft[] {
   try {
     const raw = localStorage.getItem(DRAFTS_KEY);
-    return raw ? (JSON.parse(raw) as LocalDraft[]) : [];
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is LocalDraft =>
+            typeof item === "object" &&
+            item !== null &&
+            typeof (item as LocalDraft).id === "string" &&
+            typeof (item as LocalDraft).content === "string",
+        )
+      : [];
   } catch {
     return [];
   }

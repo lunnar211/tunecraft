@@ -59,6 +59,27 @@ Original simple-English lessons: notes & octaves (Sa Re Ga Ma Pa Dha Ni Sa), sca
 
 TuneCraft is installable on Android and iOS home screens (`src/app/manifest.ts`, 192/512 + maskable + Apple touch icons generated from the logo). It is **manifest-only, no service worker** — the site always loads fresh, so nobody gets stuck on a stale cached version. Settings has an "Install the app" section (real install button where the browser offers one, instructions otherwise).
 
+### No login needed + Spotify-style listening (11 Dec 2026)
+
+- **No account needed for anything**: create, voice, lyrics, library,
+  downloads, Learn — all work as a guest. Sign-in (Google via Supabase)
+  is optional, for account sync later. Generation keeps a fair free
+  daily limit (guest 3/day on a device) because it runs on the owner's
+  personal free Hugging Face quota.
+- **Liked Songs** (`/liked`): heart any song; play all / shuffle; export
+  as a file.
+- **Playlists** (`/playlists`): create/rename/delete, reorder, generated
+  covers, total duration, **export/import as a `.tunecraft-playlist.json`
+  file** (songs embedded, validated on import).
+- **Search** (`/search`): your songs, playlists, Explore ideas, genres
+  and moods, plus genre/mood browse cards.
+- **Recently Played** on Home/Library with clear-history.
+- **Player**: Up-next queue view (remove/reorder/clear), sleep timer
+  (5–60 min or end of song), equalizer presets (Flat/Bass/Vocal/Treble/
+  Chill; honest Flat fallback when a song's audio source blocks EQ),
+  song menus everywhere (play next, queue, like, playlist, download,
+  share, lyrics/karaoke).
+
 ### Honest limits (still to come)
 
 - No stem separation yet. No true voice cloning or auto-tune yet.

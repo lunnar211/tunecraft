@@ -32,7 +32,16 @@ export function getIdeas(): SavedIdea[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw === cachedRaw) return cachedIdeas;
     cachedRaw = raw;
-    cachedIdeas = raw ? (JSON.parse(raw) as SavedIdea[]) : EMPTY_IDEAS;
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    cachedIdeas = Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is SavedIdea =>
+            typeof item === "object" &&
+            item !== null &&
+            typeof (item as SavedIdea).id === "string" &&
+            typeof (item as SavedIdea).text === "string",
+        )
+      : EMPTY_IDEAS;
     return cachedIdeas;
   } catch {
     return EMPTY_IDEAS;

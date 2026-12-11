@@ -65,8 +65,27 @@ async function fetchSourceAudio(
   const timer = setTimeout(() => controller.abort(), 30_000);
   let res: Response;
   try {
-    res = await fetch(url, { signal: controller.signal, redirect: "follow" });
-  } catch {
+    // Follow redirects manually, re-validating every hop so a
+    // public URL cannot bounce the server to an internal address.
+    let current = url;
+    for (let hop = 0; hop <= 3; hop++) {
+      res = await fetch(current, { signal: controller.signal, redirect: "manual" });
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        const next = location ? isSafeAudioUrl(new URL(location, current).toString()) : null;
+        if (!next || hop === 3) {
+          throw new MusicProviderError(
+            400,
+            "Could not download that song's audio. It may have expired — please generate it again.",
+          );
+        }
+        current = next;
+        continue;
+      }
+      break;
+    }
+  } catch (err) {
+    if (err instanceof MusicProviderError) throw err;
     throw new MusicProviderError(
       400,
       "Could not download that song's audio. It may have expired — please generate it again.",
@@ -74,22 +93,46 @@ async function fetchSourceAudio(
   } finally {
     clearTimeout(timer);
   }
-  if (!res.ok) {
+  if (!res!.ok) {
     throw new MusicProviderError(
       400,
       "Could not download that song's audio. It may have expired — please generate it again.",
     );
   }
-  const bytes = await res.arrayBuffer();
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_SOURCE_BYTES) {
-    throw new MusicProviderError(
-      400,
-      "That song's audio is too large to remix here.",
-    );
+  const declared = Number(res!.headers.get("content-length") ?? 0);
+  if (declared > MAX_SOURCE_BYTES) {
+    throw new MusicProviderError(400, "That song's audio is too large to remix here.");
+  }
+  // Stream with a hard cap so a lying/missing content-length
+  // cannot make the server buffer an unbounded body.
+  const reader = res!.body?.getReader();
+  if (!reader) {
+    throw new MusicProviderError(400, "Could not download that song's audio.");
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_SOURCE_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw new MusicProviderError(400, "That song's audio is too large to remix here.");
+    }
+    chunks.push(value);
+  }
+  if (total === 0) {
+    throw new MusicProviderError(400, "That song's audio is too large to remix here.");
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
   }
   const isWav = /\.wav(\?|$)/i.test(url.pathname + url.search);
   return {
-    bytes,
+    bytes: merged.buffer as ArrayBuffer,
     filename: isWav ? "song.wav" : "song.mp3",
     mimeType: isWav ? "audio/wav" : "audio/mpeg",
   };

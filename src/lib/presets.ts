@@ -41,7 +41,18 @@ export function getPresets(): StylePreset[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw === cachedRaw) return cachedPresets;
     cachedRaw = raw;
-    cachedPresets = raw ? (JSON.parse(raw) as StylePreset[]) : EMPTY;
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    cachedPresets = Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is StylePreset =>
+            typeof item === "object" &&
+            item !== null &&
+            typeof (item as StylePreset).id === "string" &&
+            typeof (item as StylePreset).name === "string" &&
+            Array.isArray((item as StylePreset).genres) &&
+            Array.isArray((item as StylePreset).instruments),
+        )
+      : EMPTY;
     return cachedPresets;
   } catch {
     return EMPTY;

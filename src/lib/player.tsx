@@ -168,10 +168,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as PersistedPlayer;
-        if (Array.isArray(parsed.queue) && parsed.queue.length > 0) {
-          setQueue(parsed.queue);
+        const queue = Array.isArray(parsed.queue)
+          ? parsed.queue.filter(
+              (song): song is Song =>
+                typeof song === "object" &&
+                song !== null &&
+                typeof song.id === "string" &&
+                typeof song.title === "string" &&
+                Array.isArray(song.styleTags),
+            )
+          : [];
+        if (queue.length > 0) {
+          setQueue(queue);
           const found = parsed.currentId
-            ? parsed.queue.findIndex((s) => s.id === parsed.currentId)
+            ? queue.findIndex((s) => s.id === parsed.currentId)
             : 0;
           setCurrentIndex(found >= 0 ? found : 0);
         }

@@ -8,7 +8,14 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/create";
+  // Only allow same-site paths. A raw `next` could otherwise be
+  // "@evil.com" or "//evil.com" and turn this into an open
+  // redirect to another site.
+  const rawNext = searchParams.get("next") ?? "/create";
+  const next =
+    rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.includes("\\")
+      ? rawNext
+      : "/create";
 
   if (code) {
     const supabase = await createClient();
