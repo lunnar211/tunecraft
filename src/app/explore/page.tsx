@@ -8,6 +8,7 @@ import { Compass, Play } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { BRAND } from "@/lib/brand";
 import { createUrlForPreset, EXPLORE_PRESETS } from "@/lib/catalog";
+import { BrowseCards } from "@/components/BrowseCards";
 
 export const metadata = {
   title: `Explore — ${BRAND.name}`,
@@ -58,7 +59,17 @@ export default function ExplorePage() {
           ))}
         </div>
 
-        <p className="mt-8 text-sm text-muted">
+        <h2 className="mt-12 font-display text-2xl font-bold tracking-tight">
+          Browse genres &amp; moods
+        </h2>
+        <p className="mt-2 text-muted">
+          Tap a genre or mood and Create opens ready for you.
+        </p>
+        <div className="mt-5">
+          <BrowseCards />
+        </div>
+
+        <p className="mt-10 text-sm text-muted">
           Want to learn the music behind these styles?{" "}
           <Link
             href="/learn"

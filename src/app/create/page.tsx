@@ -560,9 +560,7 @@ function CreateForm() {
 
       {/* Daily limit */}
       <p className="mt-4 text-sm text-muted" role="status">
-        {signedIn === true
-          ? `Signed in — ${limitText}.`
-          : `Guest — ${limitText}. Sign in for 5 songs a day.`}
+        {`Free daily limit — ${limitText}. No account needed; the limit keeps the free music service fair for everyone.`}
       </p>
 
       <div className="mt-4 rounded-2xl border border-border bg-surface p-5 sm:p-6">
@@ -1000,9 +998,7 @@ function CreateForm() {
         {limitReached && (
           <p role="status" className="mt-3 text-sm text-amber-400">
             You have used all of today&apos;s songs.{" "}
-            {signedIn === false
-              ? "Sign in for 5 songs a day, or try again tomorrow."
-              : "Try again tomorrow."}
+            {"The free daily limit resets tomorrow — your ideas, playlists and library still work."}
           </p>
         )}
         {savedNote && (

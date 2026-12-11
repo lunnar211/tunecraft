@@ -11,6 +11,10 @@ import {
 import { Logo } from "@/components/Logo";
 import { PromptBox } from "@/components/PromptBox";
 import { ForYou } from "@/components/ForYou";
+import { BrowseCards } from "@/components/BrowseCards";
+import { RecentlyPlayed } from "@/components/RecentlyPlayed";
+import { PlayerProvider } from "@/lib/player";
+import { PlayerBar } from "@/components/PlayerBar";
 import { BRAND } from "@/lib/brand";
 
 const FEATURES = [
@@ -28,8 +32,8 @@ const FEATURES = [
   },
   {
     icon: Library,
-    title: "Library and player",
-    text: "All your songs in one place, with search, favourites and a player that keeps playing while you browse.",
+    title: "Library, playlists and player",
+    text: "Liked Songs, playlists you can save as a file, recently played, search, queue, sleep timer and equalizer — no account needed.",
     phase: "Live now",
   },
   {
@@ -58,6 +62,10 @@ const FAQS = [
     a: "Yes. TuneCraft is built on free tiers only. If anything ever needs payment, we will say so clearly first.",
   },
   {
+    q: "Do I need an account?",
+    a: "No. Creating songs, voice songs, lyrics, playlists, Liked Songs, downloads and lessons all work without signing in. Your songs and playlists are saved on your device, and you can export playlists as a file. Signing in with Google is optional, for account sync later. Song generation has a fair free daily limit because it runs on a free music service.",
+  },
+  {
     q: "Can I generate a song right now?",
     a: "Yes — describe your song on the Create page and press Generate. It usually takes a minute or two, then the song plays in your library and you can download the MP3.",
   },
@@ -77,6 +85,7 @@ const FAQS = [
 
 export default function Home() {
   return (
+    <PlayerProvider>
     <div className="flex min-h-screen flex-col bg-background">
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
@@ -104,15 +113,16 @@ export default function Home() {
             </Link>
             <Link
               href="/auth/sign-in"
-              className="rounded-lg bg-gradient-brand px-4 py-2 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90"
+              title="Optional — everything works without an account"
+              className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-muted transition-colors duration-200 hover:text-foreground"
             >
-              Sign in
+              Sign in (optional)
             </Link>
           </span>
         </div>
       </header>
 
-      <main className="flex-1">
+      <main className="flex-1 pb-36">
         {/* Hero */}
         <section className="mx-auto max-w-6xl px-4 pb-16 pt-16 text-center sm:pt-24">
           <p className="text-sm font-semibold uppercase tracking-widest text-gradient">
@@ -129,13 +139,23 @@ export default function Home() {
             <PromptBox />
           </div>
           <p className="mt-4 text-xs text-muted">
-            No fake demo songs here — every song is made for you when you press Generate.
+            No account needed — every feature works free, right away. No fake
+            demo songs: every song is made for you when you press Generate.
           </p>
         </section>
 
-        {/* For you / starter ideas */}
+        {/* Recently played + browse + for you */}
         <section className="mx-auto max-w-6xl px-4 pb-4">
-          <ForYou />
+          <RecentlyPlayed />
+          <h2 className="mt-10 font-display text-2xl font-bold tracking-tight">
+            Browse
+          </h2>
+          <div className="mt-4">
+            <BrowseCards compact />
+          </div>
+          <div className="mt-10">
+            <ForYou />
+          </div>
         </section>
 
         {/* Features */}
@@ -275,6 +295,12 @@ export default function Home() {
           </span>
         </div>
       </footer>
+
+      {/* Player so Recently Played / queue work on the home page too */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface">
+        <PlayerBar />
+      </div>
     </div>
+    </PlayerProvider>
   );
 }

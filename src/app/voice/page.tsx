@@ -287,7 +287,7 @@ function VoiceContent() {
     if (!audioFile || submitting) return;
     if (!guestCanGenerate()) {
       setNotice(
-        "You have used today's free songs on this device. Sign in for more, or try again tomorrow.",
+        "You have used today's free songs on this device. The free daily limit resets tomorrow.",
       );
       return;
     }

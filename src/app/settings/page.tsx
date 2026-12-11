@@ -40,7 +40,7 @@ export default function SettingsPage() {
     <AppShell>
       <div className="mx-auto max-w-2xl">
         <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">Settings</h1>
-        <p className="mt-2 text-muted">Your account and how the app looks.</p>
+        <p className="mt-2 text-muted">How the app looks. An account is optional — everything works without one.</p>
 
         <section className="mt-8 rounded-2xl border border-border bg-surface p-5 sm:p-6" aria-label="Appearance">
           <h2 className="font-display text-lg font-semibold">Appearance</h2>
@@ -92,12 +92,17 @@ export default function SettingsPage() {
             </div>
           ) : (
             <div className="mt-4">
-              <p className="text-sm text-muted">You are not signed in yet.</p>
+              <p className="text-sm text-muted">
+                You are using TuneCraft without an account — that is fully
+                supported. Songs, playlists and downloads are saved on this
+                device. Sign in with Google only if you want account sync
+                later.
+              </p>
               <Link
                 href="/auth/sign-in"
                 className="mt-4 inline-block rounded-xl bg-gradient-brand px-4 py-2.5 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90"
               >
-                Sign in
+                Sign in (optional)
               </Link>
             </div>
           )}

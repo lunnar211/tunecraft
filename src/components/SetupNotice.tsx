@@ -12,7 +12,7 @@ export function SetupNotice() {
       <div>
         <p className="font-semibold text-foreground">Setup needed — add your Supabase keys</p>
         <p className="mt-1 text-muted">
-          Sign-in is not ready yet. Create a free Supabase project, run the SQL in{" "}
+          Optional sign-in is not ready yet — everything else works without an account. Create a free Supabase project, run the SQL in{" "}
           <code className="rounded bg-surface-2 px-1 py-0.5">supabase/migrations/</code>, and set{" "}
           <code className="rounded bg-surface-2 px-1 py-0.5">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
           <code className="rounded bg-surface-2 px-1 py-0.5">

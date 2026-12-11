@@ -6,9 +6,13 @@
 
 import Link from "next/link";
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
+  Heart,
   MicVocal,
   ListMusic,
+  ListOrdered,
   Music,
   Pause,
   Play,
@@ -17,10 +21,25 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { usePlayer } from "@/lib/player";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+} from "react";
+import { EQ_PRESETS, usePlayer, type EqPreset, type SleepTimer } from "@/lib/player";
+import {
+  getLikedSongs,
+  getServerLikedSongs,
+  subscribeLikedSongs,
+  toggleLikedSong,
+} from "@/lib/listening";
+import { SongMenu } from "@/components/SongMenu";
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -233,6 +252,112 @@ function LyricsPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
+function QueuePanel({ onClose }: { onClose: () => void }) {
+  const { queue, currentIndex, isPlaying, jumpTo, removeFromQueue, moveInQueue, clearQueue } =
+    usePlayer();
+  return (
+    <div className="border-b border-border bg-surface px-4 py-3">
+      <div className="mx-auto max-w-5xl">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold">
+            Up next{" "}
+            <span className="font-normal text-muted">
+              ({queue.length} song{queue.length === 1 ? "" : "s"})
+            </span>
+          </h2>
+          <span className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={clearQueue}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-muted transition-colors duration-200 hover:text-foreground"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden /> Clear queue
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close queue"
+              className="rounded-lg border border-border bg-surface-2 p-1.5 text-muted transition-colors duration-200 hover:text-foreground"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </span>
+        </div>
+        {queue.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">
+            The queue is empty. Use ⋯ on any song and choose &ldquo;Add to
+            queue&rdquo;.
+          </p>
+        ) : (
+          <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto pr-1">
+            {queue.map((song, index) => {
+              const isCurrent = index === currentIndex;
+              return (
+                <li
+                  key={`${song.id}-${index}`}
+                  className={`flex items-center gap-2 rounded-xl px-2 py-1.5 ${
+                    isCurrent ? "bg-surface-2" : ""
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => jumpTo(index)}
+                    aria-label={`Play ${song.title} now`}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  >
+                    <span className="w-6 shrink-0 text-center text-xs tabular-nums text-muted">
+                      {isCurrent && isPlaying ? "▶" : index + 1}
+                    </span>
+                    <span className="min-w-0">
+                      <span
+                        className={`block truncate text-sm ${isCurrent ? "font-semibold" : ""}`}
+                      >
+                        {song.title}
+                      </span>
+                      <span className="block truncate text-xs text-muted">
+                        {song.language}
+                        {song.styleTags.length > 0
+                          ? ` · ${song.styleTags.join(", ")}`
+                          : ""}
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index === 0}
+                    onClick={() => moveInQueue(index, -1)}
+                    aria-label={`Move ${song.title} up in queue`}
+                    className="rounded-lg p-1.5 text-muted transition-colors duration-200 hover:bg-surface-2 hover:text-foreground disabled:opacity-30"
+                  >
+                    <ArrowUp className="h-4 w-4" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index === queue.length - 1}
+                    onClick={() => moveInQueue(index, 1)}
+                    aria-label={`Move ${song.title} down in queue`}
+                    className="rounded-lg p-1.5 text-muted transition-colors duration-200 hover:bg-surface-2 hover:text-foreground disabled:opacity-30"
+                  >
+                    <ArrowDown className="h-4 w-4" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeFromQueue(index)}
+                    aria-label={`Remove ${song.title} from queue`}
+                    className="rounded-lg p-1.5 text-muted transition-colors duration-200 hover:bg-surface-2 hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" aria-hidden />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function PlayerBar() {
   const {
     currentSong,
@@ -252,8 +377,20 @@ export function PlayerBar() {
     abLoop,
     cycleAbLoop,
     clearAbLoop,
+    queue,
+    sleepTimer,
+    setSleepTimer,
+    eqPreset,
+    setEqPreset,
+    eqNote,
   } = usePlayer();
+  const likedSongs = useSyncExternalStore(
+    subscribeLikedSongs,
+    getLikedSongs,
+    getServerLikedSongs,
+  );
   const [lyricsOpen, setLyricsOpen] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
 
   // No song yet: the honest empty state.
   if (!currentSong) {
@@ -279,6 +416,7 @@ export function PlayerBar() {
   return (
     <>
       {lyricsOpen && <LyricsPanel onClose={() => setLyricsOpen(false)} />}
+      {queueOpen && <QueuePanel onClose={() => setQueueOpen(false)} />}
       <div className="mx-auto max-w-5xl px-4 pb-2 pt-1">
         <div className="flex items-center gap-3">
           <ProgressBar />
@@ -391,6 +529,54 @@ export function PlayerBar() {
                 <ListMusic className="h-4 w-4" aria-hidden />
               )}
             </button>
+            <button
+              type="button"
+              onClick={() => toggleLikedSong(currentSong)}
+              aria-label={
+                likedSongs.some((item) => item.id === currentSong.id)
+                  ? "Remove from Liked Songs"
+                  : "Add to Liked Songs"
+              }
+              aria-pressed={likedSongs.some((item) => item.id === currentSong.id)}
+              className={`rounded-lg p-2 transition-colors duration-200 hover:bg-surface-2 ${
+                likedSongs.some((item) => item.id === currentSong.id)
+                  ? "text-coral-accent"
+                  : "text-muted hover:text-foreground"
+              }`}
+            >
+              <Heart
+                className={`h-4 w-4 ${
+                  likedSongs.some((item) => item.id === currentSong.id)
+                    ? "fill-current"
+                    : ""
+                }`}
+                aria-hidden
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => setQueueOpen((open) => !open)}
+              aria-label={queueOpen ? "Hide queue" : "Show queue (up next)"}
+              aria-pressed={queueOpen}
+              aria-expanded={queueOpen}
+              className={`relative rounded-lg p-2 transition-colors duration-200 ${
+                queueOpen
+                  ? "bg-surface-2 text-foreground"
+                  : "text-muted hover:bg-surface-2 hover:text-foreground"
+              }`}
+            >
+              <ListOrdered className="h-4 w-4" aria-hidden />
+              {queue.length > 1 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gradient-brand px-1 text-[10px] font-bold text-white">
+                  {queue.length}
+                </span>
+              )}
+            </button>
+            <SongMenu
+              song={currentSong}
+              queueContext={queue}
+              onShowLyrics={() => setLyricsOpen(true)}
+            />
           </span>
         </div>
         {/* Practice controls: speed + A-B loop */}
@@ -435,9 +621,59 @@ export function PlayerBar() {
               Clear loop
             </button>
           )}
-          <span className="text-xs text-muted">
-            Practice: slow the song down, loop the hard part.
-          </span>
+          <label className="flex items-center gap-1.5 text-xs text-muted">
+            Sleep
+            <select
+              value={sleepTimer === null ? "off" : String(sleepTimer)}
+              onChange={(e) => {
+                const value = e.target.value;
+                setSleepTimer(
+                  value === "off"
+                    ? null
+                    : value === "end"
+                      ? ("end" as SleepTimer)
+                      : Number(value),
+                );
+              }}
+              aria-label="Sleep timer"
+              className="rounded-lg border border-border bg-surface-2 px-2 py-1.5 text-xs font-medium text-foreground outline-none"
+            >
+              <option value="off">Off</option>
+              <option value="5">5 min</option>
+              <option value="10">10 min</option>
+              <option value="15">15 min</option>
+              <option value="30">30 min</option>
+              <option value="60">60 min</option>
+              <option value="end">End of song</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-1.5 text-xs text-muted">
+            Equalizer
+            <select
+              value={eqPreset}
+              onChange={(e) => void setEqPreset(e.target.value as EqPreset)}
+              aria-label="Equalizer preset"
+              className="rounded-lg border border-border bg-surface-2 px-2 py-1.5 text-xs font-medium text-foreground outline-none"
+            >
+              {EQ_PRESETS.map((preset) => (
+                <option key={preset.value} value={preset.value}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {sleepTimer !== null && (
+            <span role="status" className="text-xs text-muted">
+              {sleepTimer === "end"
+                ? "Sleep timer: stops at end of this song."
+                : `Sleep timer: stops in ${sleepTimer} min.`}
+            </span>
+          )}
+          {eqNote && (
+            <span role="status" className="text-xs text-amber-400">
+              {eqNote}
+            </span>
+          )}
         </div>
       </div>
     </>

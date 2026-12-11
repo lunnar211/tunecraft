@@ -8,12 +8,15 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Compass,
   GraduationCap,
+  Heart,
   Home,
   Library,
+  ListMusic,
   Mic,
   Moon,
   PenLine,
   Plus,
+  Search,
   Settings,
   Sun,
   LogOut,
@@ -28,9 +31,12 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 const NAV = [
   { href: "/", label: "Home", icon: Home },
+  { href: "/search", label: "Search", icon: Search },
   { href: "/create", label: "Create", icon: Plus },
   { href: "/lyrics", label: "Lyrics", icon: PenLine },
   { href: "/library", label: "Library", icon: Library },
+  { href: "/liked", label: "Liked Songs", icon: Heart },
+  { href: "/playlists", label: "Playlists", icon: ListMusic },
   { href: "/voice", label: "Voice", icon: Mic },
   { href: "/explore", label: "Explore", icon: Compass },
   { href: "/learn", label: "Learn", icon: GraduationCap },
@@ -82,24 +88,15 @@ function AuthButton() {
 
   if (!loaded) return null;
 
-  if (!isSupabaseConfigured()) {
-    return (
-      <Link
-        href="/auth/sign-in"
-        className="rounded-lg bg-gradient-brand px-4 py-2 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90"
-      >
-        Sign in
-      </Link>
-    );
-  }
-
   if (!email) {
+    // Optional only: every feature works without an account.
     return (
       <Link
         href="/auth/sign-in"
-        className="rounded-lg bg-gradient-brand px-4 py-2 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90"
+        title="Optional — everything works without an account"
+        className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-muted transition-colors duration-200 hover:text-foreground"
       >
-        Sign in
+        Sign in <span className="hidden sm:inline">(optional)</span>
       </Link>
     );
   }
@@ -159,7 +156,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="mt-auto rounded-xl border border-border bg-surface-2 p-3 text-xs leading-relaxed text-muted">
-          Free AI songs, your voice, learn music — all in TuneCraft.
+          Free AI songs, playlists, your voice, learn music — no account needed.
         </div>
       </aside>
 
@@ -190,7 +187,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             aria-label="Mobile"
           >
             {NAV.filter((item) =>
-              ["/", "/create", "/library", "/voice", "/learn"].includes(
+              ["/", "/search", "/create", "/library", "/voice", "/learn"].includes(
                 item.href,
               ),
             ).map(({ href, label, icon: Icon }) => {

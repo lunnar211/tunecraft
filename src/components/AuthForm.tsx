@@ -77,8 +77,15 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       </h1>
       <p className="mt-2 text-center text-sm text-muted">
         {isSignIn
-          ? "Sign in to save your song ideas and, soon, your songs."
-          : "One account for lyrics, songs and your voice."}
+          ? "Optional sign-in for account sync. Everything in TuneCraft already works without an account."
+          : "Optional account for sync later. You do not need an account to make songs, playlists or downloads."}
+      </p>
+      <p className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-center text-sm">
+        No login needed:{" "}
+        <Link href="/create" className="font-semibold underline">
+          start creating free
+        </Link>{" "}
+        — songs, playlists and downloads work right away.
       </p>
 
       <div className="mt-8">

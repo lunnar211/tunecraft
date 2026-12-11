@@ -41,10 +41,21 @@ import {
   deletePlaylist,
   getPlaylists,
   getServerPlaylists,
+  playlistCover,
   renamePlaylist,
   subscribePlaylists,
 } from "@/lib/playlists";
-import { ListMusic } from "lucide-react";
+import { Download as DownloadIcon, ListMusic, Shuffle } from "lucide-react";
+import { RecentlyPlayed } from "@/components/RecentlyPlayed";
+import { SongMenu } from "@/components/SongMenu";
+import { formatDuration } from "@/components/SongRow";
+import { exportPlaylistFile } from "@/lib/playlistFile";
+import {
+  getLikedSongs,
+  getServerLikedSongs,
+  subscribeLikedSongs,
+  toggleLikedSong,
+} from "@/lib/listening";
 
 type Filter = "all" | "favourites" | "ready";
 
@@ -109,6 +120,11 @@ function LibraryContent() {
     getPlaylists,
     getServerPlaylists,
   );
+  const likedSongs = useSyncExternalStore(
+    subscribeLikedSongs,
+    getLikedSongs,
+    getServerLikedSongs,
+  );
 
   function refetchDbSongs() {
     fetch("/api/songs")
@@ -162,6 +178,8 @@ function LibraryContent() {
   }, [songs, search, filter]);
 
   async function toggleFavourite(song: Song) {
+    // Liked Songs (device) always works, account or not.
+    toggleLikedSong(song);
     const next = !song.isFavorite;
     if (song.source === "db") {
       setBusyId(song.id);
@@ -249,9 +267,27 @@ function LibraryContent() {
         Your library
       </h1>
         <p className="mt-2 text-muted">
-          Every song you generate lives here — on this device, and in your account when you are
-          signed in. Songs are private by default.
+          Every song you generate lives here on this device — no account
+          needed. Songs are private by default.
         </p>
+
+        <RecentlyPlayed />
+
+        {/* Liked Songs shortcut */}
+        <Link
+          href="/liked"
+          className="mt-6 flex items-center gap-4 rounded-2xl p-4 text-white transition-opacity duration-200 hover:opacity-90"
+          style={{ background: "linear-gradient(135deg,#4f46e5,#ec4899)" }}
+        >
+          <Heart className="h-8 w-8 fill-current" aria-hidden />
+          <span>
+            <span className="block font-display text-lg font-bold">Liked Songs</span>
+            <span className="block text-sm text-white/85">
+              {likedSongs.length} song{likedSongs.length === 1 ? "" : "s"} you
+              hearted
+            </span>
+          </span>
+        </Link>
 
         {playlists.length > 0 && (
           <section aria-label="Your playlists" className="mt-6">
@@ -266,15 +302,32 @@ function LibraryContent() {
                     (song): song is Song =>
                       Boolean(song) && song?.status === "ready",
                   );
+                const cover = playlistCover(playlist);
+                const totalSeconds = playlistSongs.reduce(
+                  (sum, song) => sum + (song.durationSeconds ?? 0),
+                  0,
+                );
                 return (
                   <li
                     key={playlist.id}
                     className="rounded-2xl border border-border bg-surface p-4"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <p className="font-display font-semibold">
-                        {playlist.name}
-                      </p>
+                      <Link
+                        href={`/playlists/${playlist.id}`}
+                        className="flex min-w-0 items-center gap-3"
+                      >
+                        <span
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-display font-bold text-white"
+                          style={{ background: cover.background }}
+                          aria-hidden
+                        >
+                          {cover.initials}
+                        </span>
+                        <span className="truncate font-display font-semibold">
+                          {playlist.name}
+                        </span>
+                      </Link>
                       <span className="flex items-center gap-1">
                         <button
                           type="button"
@@ -308,20 +361,50 @@ function LibraryContent() {
                         </button>
                       </span>
                     </div>
-                    <p className="mt-1 text-sm text-muted">
+                    <p className="mt-2 text-sm text-muted">
                       {playlist.songIds.length} songs
+                      {totalSeconds > 0 ? ` · ${formatDuration(totalSeconds)}` : ""}
                       {playlistSongs.length < playlist.songIds.length
                         ? ` · ${playlistSongs.length} ready to play`
                         : ""}
                     </p>
-                    <button
-                      type="button"
-                      disabled={playlistSongs.length === 0}
-                      onClick={() => playQueue(playlistSongs, 0)}
-                      className="mt-3 inline-flex items-center gap-2 rounded-xl bg-gradient-brand px-4 py-2.5 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <Play className="h-4 w-4" aria-hidden /> Play playlist
-                    </button>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={playlistSongs.length === 0}
+                        onClick={() => playQueue(playlistSongs, 0)}
+                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-brand px-4 py-2.5 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Play className="h-4 w-4" aria-hidden /> Play
+                      </button>
+                      <button
+                        type="button"
+                        disabled={playlistSongs.length === 0}
+                        onClick={() =>
+                          playQueue(
+                            playlistSongs,
+                            Math.floor(Math.random() * playlistSongs.length),
+                          )
+                        }
+                        className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-2.5 text-sm font-medium transition-colors duration-200 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Shuffle className="h-4 w-4" aria-hidden /> Shuffle
+                      </button>
+                      <button
+                        type="button"
+                        disabled={playlistSongs.length === 0}
+                        onClick={() => exportPlaylistFile(playlist.name, playlistSongs)}
+                        className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-2.5 text-sm font-medium transition-colors duration-200 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <DownloadIcon className="h-4 w-4" aria-hidden /> Save as file
+                      </button>
+                      <Link
+                        href={`/playlists/${playlist.id}`}
+                        className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-2.5 text-sm font-medium transition-colors duration-200 hover:text-foreground"
+                      >
+                        Open
+                      </Link>
+                    </div>
                   </li>
                 );
               })}
@@ -505,20 +588,33 @@ function LibraryContent() {
                         onClick={() => void toggleFavourite(song)}
                         disabled={busyId === song.id}
                         aria-label={
-                          song.isFavorite
-                            ? `Remove ${song.title} from favourites`
-                            : `Add ${song.title} to favourites`
+                          song.isFavorite ||
+                          likedSongs.some((item) => item.id === song.id)
+                            ? `Remove ${song.title} from Liked Songs`
+                            : `Add ${song.title} to Liked Songs`
                         }
-                        aria-pressed={song.isFavorite}
+                        aria-pressed={
+                          song.isFavorite ||
+                          likedSongs.some((item) => item.id === song.id)
+                        }
                         className={`rounded-lg p-2 transition-colors duration-200 hover:bg-surface-2 ${
-                          song.isFavorite ? "text-coral-accent" : "text-muted hover:text-foreground"
+                          song.isFavorite ||
+                          likedSongs.some((item) => item.id === song.id)
+                            ? "text-coral-accent"
+                            : "text-muted hover:text-foreground"
                         }`}
                       >
                         <Heart
-                          className={`h-4 w-4 ${song.isFavorite ? "fill-current" : ""}`}
+                          className={`h-4 w-4 ${
+                            song.isFavorite ||
+                            likedSongs.some((item) => item.id === song.id)
+                              ? "fill-current"
+                              : ""
+                          }`}
                           aria-hidden
                         />
                       </button>
+                      <SongMenu song={song} queueContext={visible} />
                       <button
                         type="button"
                         onClick={() => void handleDelete(song)}

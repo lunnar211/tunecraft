@@ -95,3 +95,88 @@ export function toggleSongInPlaylist(playlistId: string, songId: string) {
     }),
   );
 }
+
+export function addSongToPlaylist(playlistId: string, songId: string) {
+  write(
+    read().map((playlist) =>
+      playlist.id === playlistId && !playlist.songIds.includes(songId)
+        ? { ...playlist, songIds: [...playlist.songIds, songId] }
+        : playlist,
+    ),
+  );
+}
+
+export function removeSongFromPlaylist(playlistId: string, songId: string) {
+  write(
+    read().map((playlist) =>
+      playlist.id === playlistId
+        ? { ...playlist, songIds: playlist.songIds.filter((id) => id !== songId) }
+        : playlist,
+    ),
+  );
+}
+
+/** Move a song one step up (-1) or down (+1) inside a playlist. */
+export function moveSongInPlaylist(
+  playlistId: string,
+  songId: string,
+  direction: -1 | 1,
+) {
+  write(
+    read().map((playlist) => {
+      if (playlist.id !== playlistId) return playlist;
+      const index = playlist.songIds.indexOf(songId);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= playlist.songIds.length) {
+        return playlist;
+      }
+      const songIds = [...playlist.songIds];
+      [songIds[index], songIds[target]] = [songIds[target], songIds[index]];
+      return { ...playlist, songIds };
+    }),
+  );
+}
+
+/** Create a playlist from imported song ids (playlist file import). */
+export function importPlaylist(name: string, songIds: string[]): Playlist {
+  const playlist: Playlist = {
+    id: crypto.randomUUID(),
+    name: name.trim() || "Imported playlist",
+    songIds: [...new Set(songIds)],
+    createdAt: new Date().toISOString(),
+  };
+  write([playlist, ...read()]);
+  return playlist;
+}
+
+/**
+ * Generated cover style for a playlist: a stable gradient picked
+ * from the playlist id, plus initials. No fake artwork — the
+ * cover is drawn from the name itself.
+ */
+const COVER_GRADIENTS = [
+  "linear-gradient(135deg,#7c3aed,#ec4899)",
+  "linear-gradient(135deg,#0ea5e9,#22c55e)",
+  "linear-gradient(135deg,#f59e0b,#ef4444)",
+  "linear-gradient(135deg,#6366f1,#06b6d4)",
+  "linear-gradient(135deg,#db2777,#f97316)",
+  "linear-gradient(135deg,#059669,#84cc16)",
+  "linear-gradient(135deg,#9333ea,#3b82f6)",
+  "linear-gradient(135deg,#e11d48,#7c3aed)",
+];
+
+export function playlistCover(playlist: Pick<Playlist, "id" | "name">): {
+  background: string;
+  initials: string;
+} {
+  let hash = 0;
+  for (const char of playlist.id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  const words = playlist.name.trim().split(/\s+/).filter(Boolean);
+  const initials = (words.slice(0, 2).map((word) => word[0]).join("") || "♪")
+    .toUpperCase()
+    .slice(0, 2);
+  return {
+    background: COVER_GRADIENTS[hash % COVER_GRADIENTS.length],
+    initials,
+  };
+}

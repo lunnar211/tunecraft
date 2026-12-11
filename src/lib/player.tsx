@@ -14,8 +14,29 @@ import {
   type ReactNode,
 } from "react";
 import type { Song } from "@/lib/ai/types";
+import { recordPlay } from "@/lib/listening";
 
 export type LoopMode = "off" | "one" | "all";
+
+export type EqPreset = "flat" | "bass" | "vocal" | "treble" | "chill";
+export type SleepTimer = number | "end" | null; // minutes, end of song, or off
+
+export const EQ_PRESETS: { value: EqPreset; label: string }[] = [
+  { value: "flat", label: "Flat" },
+  { value: "bass", label: "Bass Boost" },
+  { value: "vocal", label: "Vocal" },
+  { value: "treble", label: "Treble" },
+  { value: "chill", label: "Chill" },
+];
+
+/** Biquad gains (dB) for low-shelf / peaking / high-shelf. */
+const EQ_GAINS: Record<EqPreset, [number, number, number]> = {
+  flat: [0, 0, 0],
+  bass: [7, 1, -1],
+  vocal: [-2, 5, 2],
+  treble: [-1, 1, 7],
+  chill: [3, -1, -4],
+};
 
 const STORAGE_KEY = "tunecraft-player";
 
@@ -52,6 +73,19 @@ export type PlayerContextValue = {
   /** First tap sets A, second tap sets B, third clears. */
   cycleAbLoop: () => void;
   clearAbLoop: () => void;
+  /** Add a song to the end of the queue (starts playing if empty). */
+  addToQueue: (song: Song) => void;
+  /** Play a song right after the current one. */
+  playNext: (song: Song) => void;
+  removeFromQueue: (index: number) => void;
+  moveInQueue: (index: number, direction: -1 | 1) => void;
+  jumpTo: (index: number) => void;
+  sleepTimer: SleepTimer;
+  setSleepTimer: (timer: SleepTimer) => void;
+  eqPreset: EqPreset;
+  setEqPreset: (preset: EqPreset) => void;
+  /** Honest equalizer note (e.g. source blocks EQ), or null. */
+  eqNote: string | null;
 };
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -101,6 +135,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [abLoop, setAbLoop] = useState<{ a: number; b: number | null } | null>(
     null,
   );
+  const [sleepTimer, setSleepTimerState] = useState<SleepTimer>(null);
+  const sleepEndRef = useRef(false);
+  const [eqPreset, setEqPresetState] = useState<EqPreset>("flat");
+  const [eqNote, setEqNote] = useState<string | null>(null);
+  const eqRef = useRef<{
+    ctx: AudioContext;
+    filters: BiquadFilterNode[];
+  } | null>(null);
   const abLoopRef = useRef(abLoop);
   useEffect(() => {
     abLoopRef.current = abLoop;
@@ -175,6 +217,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setDuration(Number.isFinite(d) ? d : 0);
     };
     const onEnded = () => {
+      if (sleepEndRef.current) {
+        sleepEndRef.current = false;
+        setSleepTimerState(null);
+        setIsPlaying(false);
+        setCurrentTime(0);
+        return;
+      }
       const { queue: q, currentIndex: i, loop: l, shuffle: s } = stateRef.current;
       if (l === "one") {
         audio.currentTime = 0;
@@ -282,6 +331,108 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isPlaying) audioRef.current?.pause();
   }, [isPlaying]);
+
+  // Recently Played: record each song once when it starts playing.
+  const lastRecordedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (isPlaying && currentSong && lastRecordedRef.current !== currentSong.id) {
+      lastRecordedRef.current = currentSong.id;
+      recordPlay(currentSong);
+    }
+    if (!isPlaying) lastRecordedRef.current = null;
+  }, [isPlaying, currentSong]);
+
+  const setSleepTimer = useCallback((timer: SleepTimer) => {
+    sleepEndRef.current = timer === "end";
+    setSleepTimerState(timer);
+  }, []);
+
+  // Sleep timer countdown (minutes mode).
+  useEffect(() => {
+    if (typeof sleepTimer !== "number") return;
+    const id = window.setTimeout(() => {
+      audioRef.current?.pause();
+      setIsPlaying(false);
+      setSleepTimerState(null);
+    }, sleepTimer * 60 * 1000);
+    return () => window.clearTimeout(id);
+  }, [sleepTimer]);
+
+  /**
+   * Equalizer via WebAudio biquads. A MediaElementSource reroutes
+   * the audio permanently, and non-CORS audio would go silent —
+   * so first probe whether the current song's source allows CORS.
+   * If not, keep Flat and say so honestly instead of muting music.
+   */
+  const setEqPreset = useCallback(
+    async (preset: EqPreset) => {
+      const audio = audioRef.current;
+      if (preset === "flat") {
+        eqRef.current?.filters.forEach((filter) => {
+          filter.gain.value = 0;
+        });
+        setEqPresetState("flat");
+        setEqNote(null);
+        return;
+      }
+      if (!audio || !currentSong?.audioUrl) {
+        setEqNote("Play a song first, then choose an equalizer preset.");
+        return;
+      }
+      if (!eqRef.current) {
+        try {
+          const probe = await fetch(currentSong.audioUrl, {
+            method: "GET",
+            headers: { Range: "bytes=0-0" },
+            mode: "cors",
+          });
+          if (!probe.ok && probe.status !== 206) throw new Error("cors");
+          await probe.body?.cancel().catch(() => undefined);
+        } catch {
+          setEqNote(
+            "Equalizer is not available for this song's audio source, so playback stays Flat.",
+          );
+          setEqPresetState("flat");
+          return;
+        }
+        try {
+          const ctx = new AudioContext();
+          audio.crossOrigin = "anonymous";
+          const source = ctx.createMediaElementSource(audio);
+          const low = ctx.createBiquadFilter();
+          low.type = "lowshelf";
+          low.frequency.value = 200;
+          const mid = ctx.createBiquadFilter();
+          mid.type = "peaking";
+          mid.frequency.value = 1000;
+          mid.Q.value = 0.8;
+          const high = ctx.createBiquadFilter();
+          high.type = "highshelf";
+          high.frequency.value = 4000;
+          source.connect(low).connect(mid).connect(high).connect(ctx.destination);
+          eqRef.current = { ctx, filters: [low, mid, high] };
+          // Reload so the element fetches with CORS from now on.
+          const wasPlaying = !audio.paused;
+          const at = audio.currentTime;
+          audio.load();
+          audio.currentTime = at;
+          if (wasPlaying) await audio.play().catch(() => undefined);
+        } catch {
+          setEqNote("Equalizer could not start in this browser, so playback stays Flat.");
+          setEqPresetState("flat");
+          return;
+        }
+      }
+      const eq = eqRef.current;
+      if (eq.ctx.state === "suspended") await eq.ctx.resume().catch(() => undefined);
+      EQ_GAINS[preset].forEach((gain, i) => {
+        eq.filters[i].gain.value = gain;
+      });
+      setEqPresetState(preset);
+      setEqNote(null);
+    },
+    [currentSong],
+  );
 
   const playQueue = useCallback(
     (songs: Song[], startIndex = 0) => {
@@ -398,6 +549,75 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setError(null);
   }, []);
 
+  const addToQueue = useCallback(
+    (song: Song) => {
+      if (queue.length === 0) {
+        setQueue([song]);
+        setCurrentIndex(0);
+        setIsPlaying(true);
+        return;
+      }
+      setQueue([...queue, song]);
+    },
+    [queue],
+  );
+
+  const playNext = useCallback(
+    (song: Song) => {
+      if (queue.length === 0) {
+        setQueue([song]);
+        setCurrentIndex(0);
+        setIsPlaying(true);
+        return;
+      }
+      const next = [...queue];
+      next.splice(currentIndex + 1, 0, song);
+      setQueue(next);
+    },
+    [queue, currentIndex],
+  );
+
+  const removeFromQueue = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= queue.length) return;
+      const next = queue.filter((_, i) => i !== index);
+      setQueue(next);
+      if (next.length === 0) {
+        audioRef.current?.pause();
+        setCurrentIndex(0);
+        setIsPlaying(false);
+      } else if (index < currentIndex) {
+        setCurrentIndex(currentIndex - 1);
+      } else if (index === currentIndex) {
+        setCurrentIndex(Math.min(index, next.length - 1));
+      }
+    },
+    [queue, currentIndex],
+  );
+
+  const moveInQueue = useCallback(
+    (index: number, direction: -1 | 1) => {
+      const target = index + direction;
+      if (index < 0 || index >= queue.length || target < 0 || target >= queue.length) return;
+      const next = [...queue];
+      [next[index], next[target]] = [next[target], next[index]];
+      setQueue(next);
+      if (currentIndex === index) setCurrentIndex(target);
+      else if (currentIndex === target) setCurrentIndex(index);
+    },
+    [queue, currentIndex],
+  );
+
+  const jumpTo = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= queue.length) return;
+      setError(null);
+      setCurrentIndex(index);
+      setIsPlaying(true);
+    },
+    [queue],
+  );
+
   const setSpeed = useCallback((next: number) => {
     setSpeedState(Math.max(0.5, Math.min(1.5, next)));
   }, []);
@@ -443,6 +663,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       abLoop,
       cycleAbLoop,
       clearAbLoop,
+      addToQueue,
+      playNext,
+      removeFromQueue,
+      moveInQueue,
+      jumpTo,
+      sleepTimer,
+      setSleepTimer,
+      eqPreset,
+      setEqPreset,
+      eqNote,
     }),
     [
       queue,
@@ -468,6 +698,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       abLoop,
       cycleAbLoop,
       clearAbLoop,
+      addToQueue,
+      playNext,
+      removeFromQueue,
+      moveInQueue,
+      jumpTo,
+      sleepTimer,
+      setSleepTimer,
+      eqPreset,
+      setEqPreset,
+      eqNote,
     ],
   );
 

@@ -358,7 +358,7 @@ export default function LyricsPage() {
     ].slice(0, 20);
     try {
       localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts));
-      setDraftNote("Draft saved on this device. Sign in to save it to your account.");
+      setDraftNote("Draft saved on this device — no account needed.");
     } catch {
       setDraftNote("Could not save the draft on this device (storage is full or unavailable).");
     }

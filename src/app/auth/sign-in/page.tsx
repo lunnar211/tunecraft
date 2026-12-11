@@ -3,7 +3,7 @@ import { BRAND } from "@/lib/brand";
 
 export const metadata = {
   title: `Sign in — ${BRAND.name}`,
-  description: `Sign in to ${BRAND.name} to save your song ideas.`,
+  description: `Optional sign-in for ${BRAND.name}. Everything works without an account.`,
 };
 
 export default function SignInPage() {
