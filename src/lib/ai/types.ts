@@ -91,5 +91,7 @@ export type LyricsAction =
   | "translate"
   | "extend"
   | "rhymes"
-  | "titles";
+  | "titles"
+  | "chorus"
+  | "hooks";
 

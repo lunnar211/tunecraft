@@ -205,10 +205,12 @@ export function parseTransformInput(body: unknown): {
     "extend",
     "rhymes",
     "titles",
+    "chorus",
+    "hooks",
   ];
   if (typeof action !== "string" || !actions.includes(action as LyricsAction)) {
     throw new LyricsValidationError(
-      "Action must be rewrite, rhyme, simplify, translate, extend, rhymes or titles.",
+      "Action must be rewrite, rhyme, simplify, translate, extend, rhymes, titles, chorus or hooks.",
     );
   }
   if (!content) {
@@ -256,11 +258,15 @@ function transformPrompt(
     case "simplify":
       return `Rewrite these lyrics using simpler, easy words that anyone can understand. Keep the same meaning and section tags ([Intro] [Verse] [Chorus] [Bridge] [Outro]).${languageNote}\n\n${content}`;
     case "translate":
-      return `Translate these lyrics into ${opts.targetLanguage ?? "English"}. Keep the same meaning, feeling and section tags ([Intro] [Verse] [Chorus] [Bridge] [Outro]).\n\n${content}`;
+      return `Translate these lyrics into ${opts.targetLanguage ?? "English"} so they can still be SUNG to the same melody: keep each line close to the original line length and syllable count, keep rhymes where possible, and keep the same meaning, feeling and section tags ([Intro] [Verse] [Chorus] [Bridge] [Outro]). After the translated lyrics, add a short section headed "Singability notes:" with 2-3 simple notes about any line that changed length or rhyme.${languageNote}\n\n${content}`;
     case "rhymes":
       return `Give 12 words or short phrases that rhyme with the word or line ending below, in the same language as the input. One per line, no numbering, no explanation. Mix perfect rhymes and near rhymes that sing well.${languageNote}\n\n${content}`;
     case "titles":
       return `Suggest 8 original song titles for these lyrics. One title per line, no numbering, no explanation. Make them short, memorable and singable.${languageNote}\n\n${content}`;
+    case "chorus":
+      return `Write one catchy, memorable CHORUS (4-8 lines) for these lyrics, in the same language and style. The chorus must repeat one strong hook line, be easy to sing, and match the feeling of the verses. Reply with the chorus only, starting with the tag [Chorus].${languageNote}\n\n${content}`;
+    case "hooks":
+      return `Give 10 short, catchy hook lines (one line each, no numbering, no explanation) for a song based on the idea or lyrics below, in the same language as the input. Each hook must be original, memorable and easy to sing and repeat.${languageNote}\n\n${content}`;
     case "extend":
       return `Extend these lyrics: add one more verse and, if there is no bridge or outro yet, add them too. Match the same style, language and section tags ([Intro] [Verse] [Chorus] [Bridge] [Outro]).${languageNote}\n\n${content}`;
   }

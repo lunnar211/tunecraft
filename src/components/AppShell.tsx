@@ -19,6 +19,7 @@ import {
   Plus,
   Search,
   Settings,
+  Sparkles,
   Sun,
   LogOut,
 } from "lucide-react";
@@ -41,6 +42,7 @@ const NAV = [
   { href: "/playlists", label: "Playlists", icon: ListMusic },
   { href: "/voice", label: "Voice", icon: Mic },
   { href: "/coach", label: "Voice Coach", icon: AudioLines },
+  { href: "/studio", label: "Premium Studio", icon: Sparkles },
   { href: "/explore", label: "Explore", icon: Compass },
   { href: "/learn", label: "Learn", icon: GraduationCap },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -159,7 +161,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="mt-auto rounded-xl border border-border bg-surface-2 p-3 text-xs leading-relaxed text-muted">
-          Free AI songs, playlists, your voice, learn music — no account needed.
+          Free AI songs, Premium Studio, playlists, your voice, learn music — no account needed.
         </div>
       </aside>
 

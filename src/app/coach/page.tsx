@@ -15,6 +15,7 @@ import {
   InstructorChat,
   PracticePlans,
 } from "@/components/coach/CoachPlansChat";
+import { AiListening } from "@/components/studio/StudioTools";
 
 export const metadata: Metadata = {
   title: "Voice Coach + AI Instructor — TuneCraft",
@@ -50,6 +51,7 @@ const CONTENTS = [
   ["pitch", "Live pitch practice"],
   ["range", "Range finder"],
   ["plans", "Practice plans"],
+  ["singing-feedback", "Singing feedback"],
   ["instructor", "AI Instructor"],
   ["guides", "Voice guides"],
 ] as const;
@@ -96,6 +98,17 @@ export default function CoachPage() {
 
         <Section id="plans" title="Practice plans">
           <PracticePlans />
+        </Section>
+
+        <Section id="singing-feedback" title="AI singing feedback">
+          <AiListening
+            mode="singing"
+            title="Record yourself singing 🎤"
+            blurb="Sing 20-60 seconds of any song you love. The AI listens kindly and gives simple feedback: your strengths, and exact exercises to practise next. Free, no login."
+            recordLabel="Record my singing"
+            maxRecordSeconds={60}
+            actionLabel="Get singing feedback"
+          />
         </Section>
 
         <Section id="instructor" title="AI Instructor">

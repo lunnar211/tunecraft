@@ -94,3 +94,32 @@ export function lyricsProviderOrder(): ("gemini" | "groq")[] {
   if (groqApiKey()) order.push("groq");
   return order;
 }
+
+/**
+ * Optional extra free providers (12 Dec 2026 audit). These keys are
+ * NOT in Vercel yet; features using them show an honest setup state
+ * until the owner pastes the key. Server only, like every key here.
+ * - ELEVENLABS_API_KEY: free plan 10,000 credits/month (~10 min TTS,
+ *   non-commercial). Used only as a voiceover fallback.
+ * - OPENROUTER_API_KEY: ":free" models, 20 req/min, 50/day.
+ * - NVIDIA_API_KEY: NIM free prototyping endpoints.
+ */
+export function elevenLabsApiKey(): string {
+  return process.env.ELEVENLABS_API_KEY ?? "";
+}
+
+export function elevenLabsVoiceId(): string {
+  return process.env.ELEVENLABS_VOICE_ID ?? "21m00Tcm4TlvDq8ikWAM";
+}
+
+export function openRouterApiKey(): string {
+  return process.env.OPENROUTER_API_KEY ?? "";
+}
+
+export function nvidiaApiKey(): string {
+  return process.env.NVIDIA_API_KEY ?? "";
+}
+
+export function nvidiaModel(): string {
+  return process.env.NVIDIA_MODEL ?? "meta/llama-3.3-70b-instruct";
+}

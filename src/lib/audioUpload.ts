@@ -15,6 +15,8 @@ const ALLOWED: Record<string, string[]> = {
   "audio/x-m4a": ["m4a"],
   "audio/ogg": ["ogg", "oga"],
   "audio/webm": ["webm"], // Chrome MediaRecorder output
+  "audio/flac": ["flac"],
+  "audio/aac": ["aac"],
 };
 
 export type ValidatedAudio = {

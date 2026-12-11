@@ -52,6 +52,7 @@ const LINE_ACTIONS: { action: LyricsAction; label: string; hint: string }[] = [
   { action: "rhyme", label: "Rhyme better", hint: "Make the selected lines rhyme better." },
   { action: "simplify", label: "Make simpler", hint: "Use simpler words in the selected lines." },
   { action: "extend", label: "Extend", hint: "Add more lines after the selection." },
+  { action: "chorus", label: "Write chorus", hint: "Write a catchy chorus for these lyrics." },
 ];
 
 const inputClass =
@@ -134,7 +135,7 @@ export default function LyricsPage() {
   const [draftNote, setDraftNote] = useState<string | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
   const [rhymeWord, setRhymeWord] = useState("");
-  const [helperBusy, setHelperBusy] = useState<"rhymes" | "titles" | null>(null);
+  const [helperBusy, setHelperBusy] = useState<"rhymes" | "titles" | "hooks" | null>(null);
   const [helperResults, setHelperResults] = useState<string[]>([]);
   const [helperNote, setHelperNote] = useState<string | null>(null);
 
@@ -273,7 +274,7 @@ export default function LyricsPage() {
     }
   }
 
-  async function handleHelper(kind: "rhymes" | "titles") {
+  async function handleHelper(kind: "rhymes" | "titles" | "hooks") {
     const input =
       kind === "rhymes" ? rhymeWord.trim() : content.trim() || topic.trim();
     if (!input || helperBusy) return;
@@ -303,7 +304,11 @@ export default function LyricsPage() {
       }
       // AI not configured/busy: honest local fallback.
       const fallback =
-        kind === "rhymes" ? localRhymes(input) : localTitles(topic, content);
+        kind === "rhymes"
+          ? localRhymes(input)
+          : kind === "titles"
+            ? localTitles(topic, content)
+            : [];
       setHelperResults(fallback);
       setHelperNote(
         fallback.length > 0
@@ -312,7 +317,11 @@ export default function LyricsPage() {
       );
     } catch {
       const fallback =
-        kind === "rhymes" ? localRhymes(input) : localTitles(topic, content);
+        kind === "rhymes"
+          ? localRhymes(input)
+          : kind === "titles"
+            ? localTitles(topic, content)
+            : [];
       setHelperResults(fallback);
       setHelperNote(
         "Could not reach the AI helper — these are simple built-in suggestions.",
@@ -684,6 +693,19 @@ export default function LyricsPage() {
                   )}
                   Title ideas
                 </button>
+                <button
+                  type="button"
+                  disabled={(!content.trim() && !topic.trim()) || helperBusy !== null}
+                  onClick={() => void handleHelper("hooks")}
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm font-semibold transition-colors duration-200 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {helperBusy === "hooks" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Sparkles className="h-4 w-4" aria-hidden />
+                  )}
+                  Hook ideas
+                </button>
               </div>
               {helperResults.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2" role="status" aria-label="Helper suggestions">
@@ -706,7 +728,7 @@ export default function LyricsPage() {
                 </p>
               )}
               <p className="mt-2 text-xs text-muted">
-                Tap a suggestion to use it as the song title.
+                Tap a title suggestion to use it as the song title. Hook ideas are catchy lines you can paste into your chorus.
               </p>
             </div>
 
