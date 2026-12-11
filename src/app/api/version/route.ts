@@ -3,9 +3,10 @@
 // tabs and the Android app (which loads this live site) notice the
 // change and offer a one-tap refresh, so new features appear
 // without reinstalling anything.
-export const dynamic = "force-dynamic";
+import { connection } from "next/server";
 
-export function GET() {
+export async function GET() {
+  await connection();
   const version =
     process.env.VERCEL_GIT_COMMIT_SHA ||
     process.env.VERCEL_DEPLOYMENT_ID ||
