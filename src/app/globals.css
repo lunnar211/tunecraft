@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Light theme values (the site defaults to dark; the toggle switches). */
+:root {
+  --background: #f5f5f8;
+  --foreground: #17171f;
+  --surface: #ffffff;
+  --surface-2: #ececf1;
+  --border: #dcdce6;
+  --muted: #5b5b6b;
+  --accent-violet: #7c5cff;
+  --accent-coral: #ff6b6b;
+}
+
+/* Dark studio theme — the default look. */
+.dark {
+  --background: #0b0b12;
+  --foreground: #f2f2f7;
+  --surface: #151521;
+  --surface-2: #1e1e2e;
+  --border: #2a2a3d;
+  --muted: #a2a2b5;
+  --accent-violet: #7c5cff;
+  --accent-coral: #ff6b6b;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-muted: var(--muted);
+  --color-violet-accent: var(--accent-violet);
+  --color-coral-accent: var(--accent-coral);
+  --font-display: var(--font-sora);
+  --font-sans: var(--font-inter);
+  --font-devanagari: var(--font-noto-devanagari);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* Visible focus state everywhere (WCAG AA). */
+:focus-visible {
+  outline: 2px solid var(--accent-violet);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Respect reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Brand gradient text + background helpers. */
+.text-gradient {
+  background: linear-gradient(90deg, #7c5cff, #ff6b6b);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.bg-gradient-brand {
+  background: linear-gradient(135deg, #7c5cff, #ff6b6b);
+}
