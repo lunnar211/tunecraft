@@ -126,13 +126,19 @@ export class DeApiMusic implements MusicProvider {
     }
     const data = asRecord(await res.json().catch(() => null));
     if (!res.ok) {
+      // deAPI answers 422 + code "insufficient_balance" when the
+      // account has no spendable credit (e.g. the $5 signup bonus
+      // is still locked behind card verification).
+      const noCredit =
+        res.status === 402 ||
+        (res.status === 422 && data.code === "insufficient_balance");
       const message =
         res.status === 401 || res.status === 403
           ? "The music API key was rejected. The owner needs to check it in Vercel."
-          : res.status === 402
-            ? "The music service credit is finished. The owner needs to top it up."
+          : noCredit
+            ? "The music service credit is not available yet. The owner needs to unlock or top up the deAPI balance."
             : "The music service could not start this song. Please try again.";
-      throw new MusicProviderError(res.status === 402 ? 402 : 503, message);
+      throw new MusicProviderError(noCredit ? 402 : 503, message);
     }
     const inner = asRecord(data.data);
     const taskId =
