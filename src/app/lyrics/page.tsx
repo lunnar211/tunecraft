@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { createClient } from "@/lib/supabase/client";
+import { fetchWithRetry } from "@/lib/fetchRetry";
 import type { LyricsAction, LyricsOutput } from "@/lib/ai/types";
 
 const LANGUAGES = ["Nepali", "Hindi", "English", "Other"];
@@ -113,7 +114,7 @@ export default function LyricsPage() {
     setNotice(null);
     setDraftNote(null);
     try {
-      const res = await fetch("/api/lyrics/generate", {
+      const res = await fetchWithRetry("/api/lyrics/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -170,7 +171,7 @@ export default function LyricsPage() {
     setTransforming(action);
     setNotice(null);
     try {
-      const res = await fetch("/api/lyrics/transform", {
+      const res = await fetchWithRetry("/api/lyrics/transform", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

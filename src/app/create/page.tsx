@@ -43,6 +43,7 @@ import {
 } from "@/lib/savedIdeas";
 import { guestSongsToday, saveSessionSong, updateSessionSong } from "@/lib/sessionSongs";
 import { downloadLyricsTxt, downloadMp3 } from "@/lib/downloads";
+import { fetchWithRetry } from "@/lib/fetchRetry";
 
 const SEND_KEY = "tunecraft-send-to-create";
 const POLL_INTERVAL_MS = 5000;
@@ -303,7 +304,7 @@ function CreateForm() {
     setJob(null);
     lastInputRef.current = input;
     try {
-      const res = await fetch("/api/songs/generate", {
+      const res = await fetchWithRetry("/api/songs/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
