@@ -1,6 +1,6 @@
 // App shell: desktop left sidebar, mobile bottom tab bar, and a
-// fixed bottom player bar. In Phase 1 the player bar shows an
-// honest empty state — no fake play controls.
+// fixed bottom player bar (real player since Phase 2, with an
+// honest empty state when nothing is queued).
 "use client";
 
 import Link from "next/link";
@@ -11,7 +11,6 @@ import {
   Library,
   Mic,
   Moon,
-  Music,
   PenLine,
   Plus,
   Settings,
@@ -20,6 +19,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/Logo";
+import { PlayerBar } from "@/components/PlayerBar";
+import { PlayerProvider } from "@/lib/player";
 import { useTheme } from "@/components/ThemeProvider";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -128,6 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   return (
+    <PlayerProvider>
     <div className="flex min-h-screen">
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-surface px-4 py-5 md:flex">
@@ -155,7 +157,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="mt-auto rounded-xl border border-border bg-surface-2 p-3 text-xs leading-relaxed text-muted">
-          Song generation arrives in Phase 2. Your ideas are saved on this device until then.
+          Phase 2 is here — AI lyrics are live; song generation is not available yet.
         </div>
       </aside>
 
@@ -166,7 +168,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Logo size={30} />
           </Link>
           <span className="hidden text-sm font-medium text-muted md:block">
-            Phase 1 — design, accounts and database
+            Phase 2 — AI lyrics, songs and player
           </span>
           <span className="flex items-center gap-2">
             <ThemeToggleButton />
@@ -176,19 +178,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="flex-1 px-4 py-6 pb-40 md:px-8 md:py-8 md:pb-32">{children}</main>
 
-        {/* Bottom player bar — honest empty state in Phase 1. */}
+        {/* Bottom player bar — real player in Phase 2. */}
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface">
-          <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted">
-              <Music className="h-5 w-5" aria-hidden />
-            </span>
-            <p className="min-w-0 flex-1 truncate text-sm text-muted">
-              No song playing yet — your songs will appear here in Phase 2.
-            </p>
-            <span className="shrink-0 rounded-full border border-border px-3 py-1 text-xs text-muted">
-              Player · Phase 2
-            </span>
-          </div>
+          <PlayerBar />
 
           {/* Mobile bottom tab bar */}
           <nav
@@ -215,5 +207,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     </div>
+    </PlayerProvider>
   );
 }

@@ -17,25 +17,25 @@ const FEATURES = [
     icon: PenLine,
     title: "AI lyrics writer",
     text: "Give a topic, genre and mood — get structured lyrics with a title and style tags. Rewrite any line, rhyme better, or translate.",
-    phase: "Phase 2",
+    phase: "Live now",
   },
   {
     icon: Music,
     title: "Song generation",
-    text: "Turn one line of text into a full song — verses, chorus, style, mood, language and voice, your way.",
-    phase: "Phase 2",
+    text: "Turn one line of text into a full song — verses, chorus, style, mood, language and voice, your way. Not available yet: no working free music service has been found.",
+    phase: "Not yet",
   },
   {
     icon: Library,
     title: "Library and player",
     text: "All your songs in one place, with search, favourites and a player that keeps playing while you browse.",
-    phase: "Phase 2",
+    phase: "Live now",
   },
   {
     icon: Languages,
     title: "Nepali, Hindi, English and more",
     text: "Write and sing in the language you think in. Lyrics and songs work across Nepali, Hindi, English and other languages.",
-    phase: "Phase 2",
+    phase: "Live now",
   },
   {
     icon: Mic,
@@ -54,11 +54,11 @@ const FEATURES = [
 const FAQS = [
   {
     q: "Is TuneCraft free?",
-    a: "Yes. Phase 1 is free, and the plan is to build on free tiers only. If anything ever needs payment, we will say so clearly first.",
+    a: "Yes. TuneCraft is built on free tiers only. If anything ever needs payment, we will say so clearly first.",
   },
   {
     q: "Can I generate a song right now?",
-    a: "Not yet. Song generation arrives in Phase 2. Today you can describe your idea and save it — it will be waiting for you when generation is ready.",
+    a: "Not right now. There is no working free music service to generate songs yet — the service we used retired, and the free alternatives we checked either need a paid key or are not open to new users. AI lyrics work today, and your saved ideas stay safe for when a working service is found.",
   },
   {
     q: "Which languages can I use?",
@@ -128,7 +128,7 @@ export default function Home() {
             <PromptBox />
           </div>
           <p className="mt-4 text-xs text-muted">
-            No fake demo songs here — your first real song arrives with Phase 2.
+            No fake demo songs here — AI lyrics work today; song generation is not available yet.
           </p>
         </section>
 
@@ -176,7 +176,7 @@ export default function Home() {
                 {
                   step: "2",
                   title: "TuneCraft writes and sings it",
-                  text: "AI writes the lyrics and generates the music. You listen, tweak and try again.",
+                  text: "AI writes the lyrics today; the music part is not available yet — no working free music service has been found. You write, tweak and save ideas for when it arrives.",
                 },
                 {
                   step: "3",
@@ -194,7 +194,8 @@ export default function Home() {
               ))}
             </ol>
             <p className="mt-6 text-center text-sm text-muted">
-              Steps 2 and 3 open with Phase 2. Step 1 works today.
+              Step 1 works today, and the lyrics part of step 2 is live. Song generation is
+              not available yet — no working free music service has been found.
             </p>
           </div>
         </section>
@@ -230,7 +231,8 @@ export default function Home() {
           <div className="rounded-3xl bg-gradient-brand px-6 py-12 text-center text-white">
             <h2 className="font-display text-3xl font-bold tracking-tight">Craft your tune.</h2>
             <p className="mx-auto mt-3 max-w-md text-white/85">
-              Start with one line today. Your song is coming.
+              Start with one line today. Write lyrics now — your ideas are saved for when songs
+              return.
             </p>
             <Link
               href="/create"
