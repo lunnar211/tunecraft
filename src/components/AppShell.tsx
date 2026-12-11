@@ -159,7 +159,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="mt-auto rounded-xl border border-border bg-surface-2 p-3 text-xs leading-relaxed text-muted">
-          Phase 2 is here — AI lyrics, song generation, player and library.
+          Free AI songs, your voice, learn music — all in TuneCraft.
         </div>
       </aside>
 
@@ -170,7 +170,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Logo size={30} />
           </Link>
           <span className="hidden text-sm font-medium text-muted md:block">
-            Phase 2 — AI lyrics, songs and player
+            AI lyrics, songs, voice and learn
           </span>
           <span className="flex items-center gap-2">
             <ThemeToggleButton />

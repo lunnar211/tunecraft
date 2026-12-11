@@ -20,7 +20,7 @@ export default function TermsPage() {
             <h2 className="font-display text-lg font-semibold text-foreground">1. What TuneCraft is</h2>
             <p className="mt-1">
               {BRAND.name} is an AI music studio. You write song ideas and lyrics, and the app
-              helps you turn them into songs. Song generation arrives in Phase 2.
+              helps you turn them into songs with AI-generated music.
             </p>
           </div>
           <div>

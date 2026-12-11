@@ -48,7 +48,7 @@ export function PromptBox() {
         />
         <div className="flex items-center justify-between gap-2 px-2 pb-1">
           <p className="hidden text-xs text-muted sm:block">
-            Your idea is saved — song generation arrives in Phase 2.
+            Type an idea — AI writes the lyrics and makes the song.
           </p>
           <button
             type="button"
