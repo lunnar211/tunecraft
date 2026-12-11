@@ -89,7 +89,7 @@ function stepIndex(status: Song["status"]): number {
   }
 }
 
-type Notice = { kind: "unavailable" | "limit" | "error"; message: string };
+type Notice = { kind: "unavailable" | "limit" | "error" | "info"; message: string };
 
 const inputClass =
   "w-full rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none transition-colors duration-200 placeholder:text-muted focus:border-violet-accent";
@@ -475,6 +475,17 @@ function CreateForm() {
   }
 
   function handleGenerate() {
+    // Pasted lyrics in the idea box: move them to Custom mode
+    // lyrics instead of failing with a length error.
+    if (idea.trim().length > 500) {
+      moveIdeaToLyrics();
+      setNotice({
+        kind: "info",
+        message:
+          "Your words are now in the lyrics box. Pick a style and press Generate — we will sing them.",
+      });
+      return;
+    }
     const input = buildInput();
     if (!input || generating || limitReached) return;
     void generateWith(input);
@@ -506,6 +517,29 @@ function CreateForm() {
       setDownloadNote("The audio file is not available to download right now.");
     }
     setDownloading(false);
+  }
+
+  // Long or multi-line text in the idea box is almost always
+  // pasted lyrics. Offer a one-tap move into Custom mode
+  // instead of a dead-end length error.
+  const ideaLooksLikeLyrics =
+    idea.trim().length > 300 ||
+    idea.split("\n").filter((line) => line.trim()).length >= 4 ||
+    /\[(verse|chorus|bridge|intro|outro)/i.test(idea);
+
+  function moveIdeaToLyrics() {
+    const text = idea.trim();
+    if (!text) return;
+    setLyrics((prev) => (prev.trim() ? `${prev.trim()}\n\n${text}` : text));
+    const firstLine =
+      text
+        .split("\n")
+        .map((line) => line.trim())
+        .find((line) => line && !line.startsWith("[")) ?? "";
+    if (!title.trim() && firstLine) setTitle(firstLine.slice(0, 80));
+    setIdea("");
+    setMode("custom");
+    setNotice(null);
   }
 
   const canGenerate =
@@ -562,8 +596,36 @@ function CreateForm() {
               onChange={(e) => setIdea(e.target.value)}
               rows={3}
               placeholder="A soft Nepali folk song about the hills at sunrise…"
+              aria-describedby="idea-counter"
               className="w-full resize-none rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none transition-colors duration-200 placeholder:text-muted focus:border-violet-accent"
             />
+            <p
+              id="idea-counter"
+              className={`mt-1 text-right text-xs ${
+                idea.length > 500 ? "font-semibold text-amber-400" : "text-muted"
+              }`}
+            >
+              {idea.length} / 500 characters
+            </p>
+            {ideaLooksLikeLyrics && (
+              <div
+                role="status"
+                className="mt-2 rounded-xl border border-violet-accent/40 bg-violet-accent/10 p-4 text-sm leading-relaxed"
+              >
+                <p>
+                  This looks like full lyrics — great, we can sing them!
+                  The idea box is for one short line. Move your words into
+                  the lyrics box in Custom mode and press Generate there.
+                </p>
+                <button
+                  type="button"
+                  onClick={moveIdeaToLyrics}
+                  className="mt-3 inline-flex items-center gap-2 rounded-xl bg-gradient-brand px-4 py-2.5 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90"
+                >
+                  Use as lyrics in Custom mode
+                </button>
+              </div>
+            )}
             <div className="mt-4">
               <label htmlFor="simple-language" className={labelClass}>
                 Language
@@ -627,8 +689,35 @@ function CreateForm() {
                 value={idea}
                 onChange={(e) => setIdea(e.target.value)}
                 placeholder="A joyful wedding song, everyone dancing…"
+                aria-describedby="custom-idea-counter"
                 className={inputClass}
               />
+              <p
+                id="custom-idea-counter"
+                className={`mt-1 text-right text-xs ${
+                  idea.length > 500 ? "font-semibold text-amber-400" : "text-muted"
+                }`}
+              >
+                {idea.length} / 500 characters
+              </p>
+              {ideaLooksLikeLyrics && (
+                <div
+                  role="status"
+                  className="mt-2 rounded-xl border border-violet-accent/40 bg-violet-accent/10 p-4 text-sm leading-relaxed"
+                >
+                  <p>
+                    This looks like lyrics. The idea box is for one short
+                    line — move your words into the lyrics box above.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={moveIdeaToLyrics}
+                    className="mt-3 inline-flex items-center gap-2 rounded-xl bg-gradient-brand px-4 py-2.5 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90"
+                  >
+                    Use as lyrics
+                  </button>
+                </div>
+              )}
             </div>
             <div className="sm:col-span-2">
               <ChipGroup

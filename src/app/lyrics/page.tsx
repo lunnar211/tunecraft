@@ -67,6 +67,42 @@ function readLocalDrafts(): LocalDraft[] {
   }
 }
 
+// Small built-in rhyme families, used only when the AI lyrics
+// service is not configured — labelled honestly in the UI.
+const LOCAL_RHYMES: Record<string, string[]> = {
+  love: ["dove", "above", "of", "glove"],
+  heart: ["start", "part", "apart", "art"],
+  night: ["light", "bright", "flight", "right"],
+  day: ["way", "stay", "say", "away"],
+  home: ["roam", "foam", "dome"],
+  maya: ["chhaya", "kaya", "maya"],
+  mutu: ["phutu", "sutu"],
+  rato: ["bato", "mato", "kato"],
+  phool: ["bhool", "chool"],
+  joon: ["toon", "moon", "soon"],
+};
+
+function localRhymes(word: string): string[] {
+  const key = word.trim().toLowerCase();
+  if (LOCAL_RHYMES[key]) return LOCAL_RHYMES[key];
+  const ending = key.slice(-3);
+  const found = Object.entries(LOCAL_RHYMES)
+    .filter(([base]) => base.endsWith(ending) || ending.endsWith(base.slice(-2)))
+    .flatMap(([, words]) => words);
+  return [...new Set(found)].slice(0, 8);
+}
+
+function localTitles(topicText: string, lyricsText: string): string[] {
+  const source = (topicText || lyricsText.split("\n").find((l) => l.trim() && !l.startsWith("[")) || "my song").trim();
+  const short = source.split(/\s+/).slice(0, 4).join(" ");
+  return [
+    short,
+    `${short} (My Song)`,
+    `Song of ${short}`,
+    `${short} — TuneCraft Mix`,
+  ];
+}
+
 export default function LyricsPage() {
   const router = useRouter();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -88,6 +124,10 @@ export default function LyricsPage() {
   const [notice, setNotice] = useState<{ kind: "setup" | "busy" | "error"; message: string } | null>(null);
   const [draftNote, setDraftNote] = useState<string | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
+  const [rhymeWord, setRhymeWord] = useState("");
+  const [helperBusy, setHelperBusy] = useState<"rhymes" | "titles" | null>(null);
+  const [helperResults, setHelperResults] = useState<string[]>([]);
+  const [helperNote, setHelperNote] = useState<string | null>(null);
 
   // Version history: the last 10 versions, newest last.
   const [history, setHistory] = useState<Version[]>([]);
@@ -221,6 +261,55 @@ export default function LyricsPage() {
       setNotice({ kind: "error", message: "Could not reach the lyrics service. Check your connection and try again." });
     } finally {
       setTransforming(null);
+    }
+  }
+
+  async function handleHelper(kind: "rhymes" | "titles") {
+    const input =
+      kind === "rhymes" ? rhymeWord.trim() : content.trim() || topic.trim();
+    if (!input || helperBusy) return;
+    setHelperBusy(kind);
+    setHelperNote(null);
+    setHelperResults([]);
+    try {
+      const res = await fetchWithRetry("/api/lyrics/transform", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: kind, content: input }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        content?: string;
+        error?: string;
+        message?: string;
+      } | null;
+      if (res.ok && data && typeof data.content === "string") {
+        setHelperResults(
+          data.content
+            .split("\n")
+            .map((line) => line.replace(/^[-*\d.)\s]+/, "").trim())
+            .filter(Boolean)
+            .slice(0, 12),
+        );
+        return;
+      }
+      // AI not configured/busy: honest local fallback.
+      const fallback =
+        kind === "rhymes" ? localRhymes(input) : localTitles(topic, content);
+      setHelperResults(fallback);
+      setHelperNote(
+        fallback.length > 0
+          ? "AI helper is not available right now — these are simple built-in suggestions."
+          : "AI helper is not available right now, and no built-in suggestions match. Try another word.",
+      );
+    } catch {
+      const fallback =
+        kind === "rhymes" ? localRhymes(input) : localTitles(topic, content);
+      setHelperResults(fallback);
+      setHelperNote(
+        "Could not reach the AI helper — these are simple built-in suggestions.",
+      );
+    } finally {
+      setHelperBusy(null);
     }
   }
 
@@ -540,6 +629,77 @@ export default function LyricsPage() {
                 Changing those lines…
               </p>
             )}
+
+            {/* Rhyme + title helpers */}
+            <div className="mt-6 rounded-xl border border-border bg-background p-4">
+              <h3 className="font-display text-sm font-semibold">
+                Songwriter helpers
+              </h3>
+              <div className="mt-3 flex flex-wrap items-end gap-2">
+                <div className="min-w-40 flex-1">
+                  <label htmlFor="rhyme-word" className={labelClass}>
+                    Word to rhyme
+                  </label>
+                  <input
+                    id="rhyme-word"
+                    type="text"
+                    value={rhymeWord}
+                    onChange={(e) => setRhymeWord(e.target.value)}
+                    placeholder="maya, heart, joon…"
+                    className={inputClass}
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={!rhymeWord.trim() || helperBusy !== null}
+                  onClick={() => void handleHelper("rhymes")}
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm font-semibold transition-colors duration-200 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {helperBusy === "rhymes" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Sparkles className="h-4 w-4" aria-hidden />
+                  )}
+                  Find rhymes
+                </button>
+                <button
+                  type="button"
+                  disabled={(!content.trim() && !topic.trim()) || helperBusy !== null}
+                  onClick={() => void handleHelper("titles")}
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm font-semibold transition-colors duration-200 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {helperBusy === "titles" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Sparkles className="h-4 w-4" aria-hidden />
+                  )}
+                  Title ideas
+                </button>
+              </div>
+              {helperResults.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2" role="status" aria-label="Helper suggestions">
+                  {helperResults.map((result) => (
+                    <button
+                      key={result}
+                      type="button"
+                      title="Use as song title"
+                      onClick={() => setTitle(result)}
+                      className="rounded-full border border-border bg-surface-2 px-3.5 py-1.5 text-sm transition-colors duration-200 hover:border-violet-accent/60"
+                    >
+                      {result}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {helperNote && (
+                <p role="status" className="mt-2 text-xs text-muted">
+                  {helperNote}
+                </p>
+              )}
+              <p className="mt-2 text-xs text-muted">
+                Tap a suggestion to use it as the song title.
+              </p>
+            </div>
 
             <div className="mt-6 flex flex-wrap gap-3 border-t border-border pt-5">
               <button

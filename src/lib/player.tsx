@@ -44,6 +44,14 @@ export type PlayerContextValue = {
   toggleLoop: () => void;
   toggleShuffle: () => void;
   clearQueue: () => void;
+  /** Playback speed 0.5–1.5 (practice control). */
+  speed: number;
+  setSpeed: (speed: number) => void;
+  /** A-B practice loop in seconds, or null when off. */
+  abLoop: { a: number; b: number | null } | null;
+  /** First tap sets A, second tap sets B, third clears. */
+  cycleAbLoop: () => void;
+  clearAbLoop: () => void;
 };
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -89,6 +97,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [speed, setSpeedState] = useState(1);
+  const [abLoop, setAbLoop] = useState<{ a: number; b: number | null } | null>(
+    null,
+  );
+  const abLoopRef = useRef(abLoop);
+  useEffect(() => {
+    abLoopRef.current = abLoop;
+  }, [abLoop]);
 
   const currentSong = queue[currentIndex] ?? null;
 
@@ -147,7 +163,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.preload = "metadata";
     audioRef.current = audio;
 
-    const onTimeUpdate = () => setCurrentTime(audio.currentTime);
+    const onTimeUpdate = () => {
+      const loop = abLoopRef.current;
+      if (loop && loop.b !== null && audio.currentTime >= loop.b) {
+        audio.currentTime = loop.a;
+      }
+      setCurrentTime(audio.currentTime);
+    };
     const onLoadedMetadata = () => {
       const d = audio.duration;
       setDuration(Number.isFinite(d) ? d : 0);
@@ -240,6 +262,21 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       });
     }
   }, [currentSong, isPlaying]);
+
+  // Practice speed applies to the audio element immediately.
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.playbackRate = speed;
+  }, [speed, currentSong]);
+
+  // A-B loop belongs to one song; clear it when the song changes.
+  const abSongIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const id = currentSong?.id ?? null;
+    if (abSongIdRef.current !== id) {
+      abSongIdRef.current = id;
+      setAbLoop(null);
+    }
+  }, [currentSong]);
 
   // Pause as soon as playback is toggled off.
   useEffect(() => {
@@ -361,6 +398,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setError(null);
   }, []);
 
+  const setSpeed = useCallback((next: number) => {
+    setSpeedState(Math.max(0.5, Math.min(1.5, next)));
+  }, []);
+
+  const cycleAbLoop = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    setAbLoop((prev) => {
+      if (!prev) return { a: audio.currentTime, b: null };
+      if (prev.b === null) {
+        return audio.currentTime > prev.a
+          ? { a: prev.a, b: audio.currentTime }
+          : { a: audio.currentTime, b: null };
+      }
+      return null;
+    });
+  }, []);
+
+  const clearAbLoop = useCallback(() => setAbLoop(null), []);
+
   const value = useMemo<PlayerContextValue>(
     () => ({
       queue,
@@ -381,6 +438,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       toggleLoop,
       toggleShuffle,
       clearQueue,
+      speed,
+      setSpeed,
+      abLoop,
+      cycleAbLoop,
+      clearAbLoop,
     }),
     [
       queue,
@@ -401,6 +463,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       toggleLoop,
       toggleShuffle,
       clearQueue,
+      speed,
+      setSpeed,
+      abLoop,
+      cycleAbLoop,
+      clearAbLoop,
     ],
   );
 

@@ -203,10 +203,12 @@ export function parseTransformInput(body: unknown): {
     "simplify",
     "translate",
     "extend",
+    "rhymes",
+    "titles",
   ];
   if (typeof action !== "string" || !actions.includes(action as LyricsAction)) {
     throw new LyricsValidationError(
-      "Action must be rewrite, rhyme, simplify, translate or extend.",
+      "Action must be rewrite, rhyme, simplify, translate, extend, rhymes or titles.",
     );
   }
   if (!content) {
@@ -255,6 +257,10 @@ function transformPrompt(
       return `Rewrite these lyrics using simpler, easy words that anyone can understand. Keep the same meaning and section tags ([Intro] [Verse] [Chorus] [Bridge] [Outro]).${languageNote}\n\n${content}`;
     case "translate":
       return `Translate these lyrics into ${opts.targetLanguage ?? "English"}. Keep the same meaning, feeling and section tags ([Intro] [Verse] [Chorus] [Bridge] [Outro]).\n\n${content}`;
+    case "rhymes":
+      return `Give 12 words or short phrases that rhyme with the word or line ending below, in the same language as the input. One per line, no numbering, no explanation. Mix perfect rhymes and near rhymes that sing well.${languageNote}\n\n${content}`;
+    case "titles":
+      return `Suggest 8 original song titles for these lyrics. One title per line, no numbering, no explanation. Make them short, memorable and singable.${languageNote}\n\n${content}`;
     case "extend":
       return `Extend these lyrics: add one more verse and, if there is no bridge or outro yet, add them too. Match the same style, language and section tags ([Intro] [Verse] [Chorus] [Bridge] [Outro]).${languageNote}\n\n${content}`;
   }

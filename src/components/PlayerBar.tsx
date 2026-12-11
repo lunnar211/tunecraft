@@ -7,6 +7,7 @@
 import Link from "next/link";
 import {
   ChevronDown,
+  MicVocal,
   ListMusic,
   Music,
   Pause,
@@ -105,6 +106,7 @@ function ProgressBar() {
 function LyricsPanel({ onClose }: { onClose: () => void }) {
   const { currentSong, currentTime } = usePlayer();
   const listRef = useRef<HTMLDivElement>(null);
+  const [karaoke, setKaraoke] = useState(false);
 
   const lrcLines = useMemo(
     () => (currentSong?.lrc ? parseLrc(currentSong.lrc) : null),
@@ -137,15 +139,61 @@ function LyricsPanel({ onClose }: { onClose: () => void }) {
           <h2 className="min-w-0 truncate text-sm font-semibold">
             Lyrics — {currentSong.title}
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close lyrics"
+          <span className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setKaraoke((prev) => !prev)}
+              aria-pressed={karaoke}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-200 ${
+                karaoke
+                  ? "border-transparent bg-gradient-brand text-white"
+                  : "border-border bg-surface-2 text-muted hover:text-foreground"
+              }`}
+            >
+              <MicVocal className="h-3.5 w-3.5" aria-hidden /> Karaoke
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close lyrics"
             className="shrink-0 rounded-lg border border-border bg-surface-2 p-1.5 text-muted transition-colors duration-200 hover:text-foreground"
           >
-            <X className="h-4 w-4" aria-hidden />
-          </button>
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </span>
         </div>
+        {karaoke ? (
+          <div
+            className="mt-2 flex min-h-40 flex-col items-center justify-center rounded-xl bg-background px-4 py-6 text-center"
+            role="status"
+            aria-label="Karaoke lyrics"
+          >
+            {lrcLines ? (
+              <>
+                <p className="font-display text-2xl font-bold leading-snug sm:text-3xl">
+                  {activeIndex >= 0
+                    ? lrcLines[activeIndex].text
+                    : "♪ ♪ ♪"}
+                </p>
+                <p className="mt-3 text-base text-muted">
+                  {lrcLines
+                    .slice(activeIndex + 1)
+                    .find((line) => line.time !== null)?.text ?? ""}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="max-h-64 overflow-y-auto whitespace-pre-line font-display text-xl font-semibold leading-relaxed">
+                  {currentSong.lyrics || "No lyrics for this song."}
+                </p>
+                <p className="mt-3 text-xs text-muted">
+                  Synced karaoke timing is not available for this song —
+                  sing along with the words above.
+                </p>
+              </>
+            )}
+          </div>
+        ) : (
         <div
           ref={listRef}
           className="mt-2 max-h-64 space-y-1 overflow-y-auto pr-1 text-sm leading-relaxed"
@@ -179,6 +227,7 @@ function LyricsPanel({ onClose }: { onClose: () => void }) {
             </>
           )}
         </div>
+        )}
       </div>
     </div>
   );
@@ -198,6 +247,11 @@ export function PlayerBar() {
     prev,
     toggleLoop,
     toggleShuffle,
+    speed,
+    setSpeed,
+    abLoop,
+    cycleAbLoop,
+    clearAbLoop,
   } = usePlayer();
   const [lyricsOpen, setLyricsOpen] = useState(false);
 
@@ -337,6 +391,52 @@ export function PlayerBar() {
                 <ListMusic className="h-4 w-4" aria-hidden />
               )}
             </button>
+          </span>
+        </div>
+        {/* Practice controls: speed + A-B loop */}
+        <div className="flex flex-wrap items-center gap-2 pb-1">
+          <label className="flex items-center gap-1.5 text-xs text-muted">
+            Speed
+            <select
+              value={speed}
+              onChange={(e) => setSpeed(Number(e.target.value))}
+              aria-label="Playback speed"
+              className="rounded-lg border border-border bg-surface-2 px-2 py-1.5 text-xs font-medium text-foreground outline-none"
+            >
+              {[0.5, 0.75, 1, 1.25, 1.5].map((value) => (
+                <option key={value} value={value}>
+                  {value}×
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={cycleAbLoop}
+            aria-pressed={Boolean(abLoop)}
+            className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-200 ${
+              abLoop
+                ? "border-transparent bg-gradient-brand text-white"
+                : "border-border bg-surface-2 text-muted hover:text-foreground"
+            }`}
+          >
+            {!abLoop
+              ? "A–B loop: set A"
+              : abLoop.b === null
+                ? `A = ${formatTime(abLoop.a)} · tap to set B`
+                : `Looping ${formatTime(abLoop.a)}–${formatTime(abLoop.b)} · tap to clear`}
+          </button>
+          {abLoop && (
+            <button
+              type="button"
+              onClick={clearAbLoop}
+              className="rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-muted transition-colors duration-200 hover:text-foreground"
+            >
+              Clear loop
+            </button>
+          )}
+          <span className="text-xs text-muted">
+            Practice: slow the song down, loop the hard part.
           </span>
         </div>
       </div>

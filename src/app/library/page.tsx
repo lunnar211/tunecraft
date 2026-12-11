@@ -36,6 +36,15 @@ import {
   downloadLyricsTxt,
   downloadMp3,
 } from "@/lib/downloads";
+import { SongActions } from "@/components/SongActions";
+import {
+  deletePlaylist,
+  getPlaylists,
+  getServerPlaylists,
+  renamePlaylist,
+  subscribePlaylists,
+} from "@/lib/playlists";
+import { ListMusic } from "lucide-react";
 
 type Filter = "all" | "favourites" | "ready";
 
@@ -95,6 +104,21 @@ function LibraryContent() {
   const [editTitle, setEditTitle] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [downloadNote, setDownloadNote] = useState<string | null>(null);
+  const playlists = useSyncExternalStore(
+    subscribePlaylists,
+    getPlaylists,
+    getServerPlaylists,
+  );
+
+  function refetchDbSongs() {
+    fetch("/api/songs")
+      .then((res) => (res.ok ? res.json() : { songs: [] }))
+      .then((body: unknown) => {
+        const songs = (body as { songs?: Song[] }).songs;
+        setDbSongs(Array.isArray(songs) ? songs : []);
+      })
+      .catch(() => undefined);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -229,6 +253,82 @@ function LibraryContent() {
           signed in. Songs are private by default.
         </p>
 
+        {playlists.length > 0 && (
+          <section aria-label="Your playlists" className="mt-6">
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
+              <ListMusic className="h-5 w-5" aria-hidden /> Playlists
+            </h2>
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+              {playlists.map((playlist) => {
+                const playlistSongs = playlist.songIds
+                  .map((id) => songs.find((song) => song.id === id))
+                  .filter(
+                    (song): song is Song =>
+                      Boolean(song) && song?.status === "ready",
+                  );
+                return (
+                  <li
+                    key={playlist.id}
+                    className="rounded-2xl border border-border bg-surface p-4"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-display font-semibold">
+                        {playlist.name}
+                      </p>
+                      <span className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Rename playlist ${playlist.name}`}
+                          onClick={() => {
+                            const name = window.prompt(
+                              "New playlist name",
+                              playlist.name,
+                            );
+                            if (name) renamePlaylist(playlist.id, name);
+                          }}
+                          className="rounded-lg p-2 text-muted transition-colors duration-200 hover:bg-surface-2 hover:text-foreground"
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete playlist ${playlist.name}`}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Delete playlist "${playlist.name}"? Songs stay in your library.`,
+                              )
+                            ) {
+                              deletePlaylist(playlist.id);
+                            }
+                          }}
+                          className="rounded-lg p-2 text-muted transition-colors duration-200 hover:bg-surface-2 hover:text-foreground"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden />
+                        </button>
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-muted">
+                      {playlist.songIds.length} songs
+                      {playlistSongs.length < playlist.songIds.length
+                        ? ` · ${playlistSongs.length} ready to play`
+                        : ""}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={playlistSongs.length === 0}
+                      onClick={() => playQueue(playlistSongs, 0)}
+                      className="mt-3 inline-flex items-center gap-2 rounded-xl bg-gradient-brand px-4 py-2.5 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Play className="h-4 w-4" aria-hidden /> Play playlist
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
         {/* Search + filters */}
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
           <label className="relative flex-1">
@@ -282,7 +382,7 @@ function LibraryContent() {
               No songs yet — generate your first song on the Create page.
             </p>
             <p className="mt-2 text-sm text-muted">
-              AI lyrics work today; song generation is paused while the music service is retired.
+              Describe a song, pick instruments and language, and TuneCraft sings it for you — free.
             </p>
             <Link
               href="/create"
@@ -306,6 +406,14 @@ function LibraryContent() {
                   className="rounded-2xl border border-border bg-surface p-4 sm:p-5"
                 >
                   <div className="flex items-start gap-3">
+                    {song.coverUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={song.coverUrl}
+                        alt={`Cover art for ${song.title}`}
+                        className="h-12 w-12 shrink-0 rounded-xl object-cover"
+                      />
+                    )}
                     <button
                       type="button"
                       onClick={() => playQueue(visible, index)}
@@ -453,6 +561,7 @@ function LibraryContent() {
                       </button>
                     )}
                   </div>
+                  <SongActions song={song} onLibraryChanged={refetchDbSongs} />
                 </li>
               );
             })}

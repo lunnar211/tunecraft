@@ -71,7 +71,7 @@ function parseGenerationInput(body: unknown): SongGenerationInput {
   }
   if (idea.length > MAX_IDEA_LENGTH) {
     throw new GenerationValidationError(
-      `Your song idea must be ${MAX_IDEA_LENGTH} characters or less.`,
+      `Your song idea is a little long (max ${MAX_IDEA_LENGTH} characters). If these are full lyrics, paste them in the lyrics box in Custom mode instead — we will sing them.`,
     );
   }
   if (lyrics.length > MAX_LYRICS_LENGTH) {

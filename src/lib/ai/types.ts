@@ -79,7 +79,14 @@ export type LyricsOutput = {
   content: string;
 };
 
-export type LyricsAction = "rewrite" | "rhyme" | "simplify" | "translate" | "extend";
+export type LyricsAction =
+  | "rewrite"
+  | "rhyme"
+  | "simplify"
+  | "translate"
+  | "extend"
+  | "rhymes"
+  | "titles";
 
 /** Per-user daily generation limits (free-tier guard). */
 export const DAILY_LIMIT_SIGNED_IN = 5;
