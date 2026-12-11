@@ -11,6 +11,7 @@ import {
   Link2,
   ListMusic,
   ListPlus,
+  ImageDown,
   MicVocal,
   MoreHorizontal,
   Play,
@@ -33,6 +34,7 @@ import {
   toggleSongInPlaylist,
 } from "@/lib/playlists";
 import { downloadAudioLabel, downloadMp3 } from "@/lib/downloads";
+import { downloadShareCard } from "@/lib/shareCard";
 
 const itemClass =
   "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors duration-200 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40";
@@ -258,6 +260,20 @@ export function SongMenu({
               <MicVocal className="h-4 w-4" aria-hidden /> Lyrics / karaoke
             </button>
           )}
+          <button
+            type="button"
+            role="menuitem"
+            className={itemClass}
+            onClick={() => {
+              setNote(
+                downloadShareCard(song)
+                  ? "Share card image downloaded."
+                  : "Share card could not be made in this browser.",
+              );
+            }}
+          >
+            <ImageDown className="h-4 w-4" aria-hidden /> Download share card
+          </button>
           <button type="button" role="menuitem" className={itemClass} onClick={() => void copyShare()}>
             <Link2 className="h-4 w-4" aria-hidden /> Copy share text
           </button>

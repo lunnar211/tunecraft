@@ -130,3 +130,71 @@ export function recordPlay(song: Song) {
 export function clearRecentlyPlayed() {
   recentStore.write([]);
 }
+
+/* ---------------- Listening stats (this device only) ---------------- */
+
+export type PlayStat = {
+  song: Song;
+  plays: number;
+  listenedSeconds: number;
+  lastPlayedAt: string;
+};
+
+function isPlayStat(value: unknown): value is PlayStat {
+  if (typeof value !== "object" || value === null) return false;
+  const entry = value as Partial<PlayStat>;
+  return (
+    isSong(entry.song) &&
+    typeof entry.plays === "number" &&
+    Number.isFinite(entry.plays) &&
+    entry.plays >= 0 &&
+    typeof entry.listenedSeconds === "number" &&
+    Number.isFinite(entry.listenedSeconds) &&
+    entry.listenedSeconds >= 0 &&
+    typeof entry.lastPlayedAt === "string"
+  );
+}
+
+const statsStore = makeStore<PlayStat>("tunecraft-play-stats", isPlayStat);
+export const subscribePlayStats = statsStore.subscribe;
+export const getPlayStats = statsStore.get;
+export const getServerPlayStats = statsStore.getServer;
+
+function upsertStat(song: Song, patch: Partial<PlayStat>) {
+  const current = statsStore.get();
+  const existing = current.find((entry) => entry.song.id === song.id);
+  const next: PlayStat = {
+    song,
+    plays: existing?.plays ?? 0,
+    listenedSeconds: existing?.listenedSeconds ?? 0,
+    lastPlayedAt: existing?.lastPlayedAt ?? new Date().toISOString(),
+    ...patch,
+  };
+  statsStore.write([
+    next,
+    ...current.filter((entry) => entry.song.id !== song.id),
+  ].slice(0, 500));
+}
+
+/** Count one real play start. Called by the player only. */
+export function recordPlayStart(song: Song) {
+  if (!song.audioUrl) return;
+  const existing = statsStore.get().find((entry) => entry.song.id === song.id);
+  upsertStat(song, {
+    plays: (existing?.plays ?? 0) + 1,
+    lastPlayedAt: new Date().toISOString(),
+  });
+}
+
+/** Add actual seconds heard (player measures playback deltas). */
+export function addListenedSeconds(song: Song, seconds: number) {
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 3600) return;
+  const existing = statsStore.get().find((entry) => entry.song.id === song.id);
+  upsertStat(song, {
+    listenedSeconds: (existing?.listenedSeconds ?? 0) + seconds,
+  });
+}
+
+export function clearPlayStats() {
+  statsStore.write([]);
+}

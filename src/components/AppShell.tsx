@@ -25,6 +25,7 @@ import {
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/Logo";
 import { PlayerBar } from "@/components/PlayerBar";
+import { KeyboardShortcuts } from "@/components/KeyboardShortcuts";
 import { PlayerProvider } from "@/lib/player";
 import { useTheme } from "@/components/ThemeProvider";
 import { createClient } from "@/lib/supabase/client";
@@ -179,6 +180,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="flex-1 px-4 py-6 pb-40 md:px-8 md:py-8 md:pb-32">{children}</main>
 
+        <KeyboardShortcuts />
         {/* Bottom player bar — real player in Phase 2. */}
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface">
           <PlayerBar />

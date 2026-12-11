@@ -8,6 +8,9 @@ import type { Song } from "@/lib/ai/types";
 import { usePlayer } from "@/lib/player";
 import {
   getLikedSongs,
+  getPlayStats,
+  getServerPlayStats,
+  subscribePlayStats,
   getServerLikedSongs,
   subscribeLikedSongs,
   toggleLikedSong,
@@ -38,6 +41,12 @@ export function SongRow({
     getLikedSongs,
     getServerLikedSongs,
   );
+  const playStats = useSyncExternalStore(
+    subscribePlayStats,
+    getPlayStats,
+    getServerPlayStats,
+  );
+  const plays = playStats.find((entry) => entry.song.id === song.id)?.plays ?? 0;
   const liked = likedSongs.some((item) => item.id === song.id);
   const ready = song.status === "ready" && Boolean(song.audioUrl);
   const isCurrent = currentSong?.id === song.id;
@@ -78,6 +87,7 @@ export function SongRow({
           {song.language}
           {song.styleTags.length > 0 ? ` · ${song.styleTags.join(", ")}` : ""}
           {song.mood ? ` · ${song.mood}` : ""}
+          {plays > 0 ? ` · ${plays} play${plays === 1 ? "" : "s"}` : ""}
         </span>
       </span>
       {song.durationSeconds ? (

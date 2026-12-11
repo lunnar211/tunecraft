@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { Piano } from "@/components/learn/Piano";
-import { ChordAndScale, Metronome } from "@/components/learn/MusicTools";
+import { ChordAndScale, ChordProgressionPlayer, Metronome } from "@/components/learn/MusicTools";
 import { BeatMaker, EarTraining, Tuner } from "@/components/learn/BeatTunerEar";
 
 export const metadata: Metadata = {
@@ -142,6 +142,17 @@ export default function LearnPage() {
             folk songs often live happily on just two or three chords.
           </p>
           <ChordAndScale />
+        </Section>
+
+        <Section id="chord-progressions" title="Chord progression generator">
+          <p>
+            A <strong className="text-foreground">chord progression</strong>{" "}
+            is the road a song travels: a few chords in a loop. Pick a key
+            and a style, press play, and sing or play your own melody over
+            it. Roman numerals like I, V and vi show each chord&apos;s job
+            in the key, so the same pattern works in every key.
+          </p>
+          <ChordProgressionPlayer />
         </Section>
 
         <Section id="rhythm" title="Rhythm, beats & tempo">

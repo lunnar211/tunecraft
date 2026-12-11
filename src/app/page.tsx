@@ -15,6 +15,8 @@ import { BrowseCards } from "@/components/BrowseCards";
 import { RecentlyPlayed } from "@/components/RecentlyPlayed";
 import { PlayerProvider } from "@/lib/player";
 import { PlayerBar } from "@/components/PlayerBar";
+import { DailyChallenge, RadioStations } from "@/components/DiscoveryTools";
+import { KeyboardShortcuts } from "@/components/KeyboardShortcuts";
 import { BRAND } from "@/lib/brand";
 
 const FEATURES = [
@@ -147,6 +149,8 @@ export default function Home() {
         {/* Recently played + browse + for you */}
         <section className="mx-auto max-w-6xl px-4 pb-4">
           <RecentlyPlayed />
+          <DailyChallenge />
+          <RadioStations />
           <h2 className="mt-10 font-display text-2xl font-bold tracking-tight">
             Browse
           </h2>
@@ -297,6 +301,7 @@ export default function Home() {
       </footer>
 
       {/* Player so Recently Played / queue work on the home page too */}
+      <KeyboardShortcuts />
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface">
         <PlayerBar />
       </div>

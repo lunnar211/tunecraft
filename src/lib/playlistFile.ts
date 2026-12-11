@@ -8,6 +8,7 @@ import { downloadTextFile } from "@/lib/downloads";
 import { saveSessionSong } from "@/lib/sessionSongs";
 import { addLikedSongs } from "@/lib/listening";
 import { importPlaylist, type Playlist } from "@/lib/playlists";
+import { isLocalImportedSong } from "@/lib/localAudio";
 
 export type PlaylistFile = {
   app: "tunecraft";
@@ -38,7 +39,18 @@ export function exportPlaylistFile(name: string, songs: Song[], type: PlaylistFi
     version: 1,
     name,
     exportedAt: new Date().toISOString(),
-    songs,
+    // Imported device files cannot travel inside a playlist file;
+    // keep their details, but never export the local marker as a link.
+    songs: songs.map((song) =>
+      isLocalImportedSong(song)
+        ? {
+            ...song,
+            audioUrl: null,
+            localAudioId: null,
+            error: "Imported device file was not included in this playlist file. Import the audio again on this device.",
+          }
+        : song,
+    ),
   };
   downloadTextFile(
     `${safeName(name)}.tunecraft-playlist.json`,
@@ -98,6 +110,9 @@ function cleanSong(value: unknown): Song | null {
     status: audioUrl ? "ready" : "failed",
     audioUrl,
     audioPath: null,
+    localAudioId: null,
+    localFileName: null,
+    localMimeType: null,
     coverUrl: (() => {
       const cover = cleanNullableString(raw.coverUrl, 4000);
       return cover && (/^https?:\/\//i.test(cover) || cover.startsWith("data:image/"))

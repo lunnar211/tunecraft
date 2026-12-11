@@ -47,6 +47,8 @@ import {
 } from "@/lib/playlists";
 import { Download as DownloadIcon, ListMusic, Shuffle } from "lucide-react";
 import { RecentlyPlayed } from "@/components/RecentlyPlayed";
+import { ImportAudio, ListeningStats, RadioStations } from "@/components/DiscoveryTools";
+import { deleteLocalAudio, isLocalImportedSong, localAudioIdForSong } from "@/lib/localAudio";
 import { SongMenu } from "@/components/SongMenu";
 import { formatDuration } from "@/components/SongRow";
 import { exportPlaylistFile } from "@/lib/playlistFile";
@@ -246,6 +248,8 @@ function LibraryContent() {
       }
     } else {
       deleteSessionSong(song.id);
+      const localId = localAudioIdForSong(song);
+      if (localId) void deleteLocalAudio(localId);
     }
   }
 
@@ -271,6 +275,9 @@ function LibraryContent() {
           needed. Songs are private by default.
         </p>
 
+        <ImportAudio />
+        <ListeningStats />
+        <RadioStations />
         <RecentlyPlayed />
 
         {/* Liked Songs shortcut */}
@@ -462,7 +469,7 @@ function LibraryContent() {
           <div className="mt-10 rounded-2xl border border-border bg-surface p-8 text-center">
             <Library className="mx-auto h-8 w-8 text-muted" aria-hidden />
             <p className="mt-4 font-display text-lg font-semibold">
-              No songs yet — generate your first song on the Create page.
+              No songs yet — generate your first song, or import your own audio above.
             </p>
             <p className="mt-2 text-sm text-muted">
               Describe a song, pick instruments and language, and TuneCraft sings it for you — free.
@@ -595,7 +602,11 @@ function LibraryContent() {
                       <p className="mt-1 text-sm text-muted">
                         {song.language}
                         {song.styleTags.length > 0 ? ` · ${song.styleTags.join(", ")}` : ""}
-                        {song.source === "local" ? " · On this device" : ""}
+                        {isLocalImportedSong(song)
+                          ? " · Imported from this device"
+                          : song.source === "local"
+                            ? " · On this device"
+                            : ""}
                         {` · ${new Date(song.createdAt).toLocaleDateString()}`}
                       </p>
                       {song.status === "failed" && song.error && (

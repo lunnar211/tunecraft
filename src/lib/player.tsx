@@ -14,7 +14,8 @@ import {
   type ReactNode,
 } from "react";
 import type { Song } from "@/lib/ai/types";
-import { recordPlay } from "@/lib/listening";
+import { addListenedSeconds, recordPlay, recordPlayStart } from "@/lib/listening";
+import { isLocalImportedSong, resolveLocalAudioUrl } from "@/lib/localAudio";
 
 export type LoopMode = "off" | "one" | "all";
 
@@ -63,6 +64,7 @@ export type PlayerContextValue = {
   prev: () => void;
   seek: (seconds: number) => void;
   toggleLoop: () => void;
+  setLoopMode: (mode: LoopMode) => void;
   toggleShuffle: () => void;
   clearQueue: () => void;
   /** Playback speed 0.5–1.5 (practice control). */
@@ -144,6 +146,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     filters: BiquadFilterNode[];
   } | null>(null);
   const abLoopRef = useRef(abLoop);
+  const listenedRef = useRef<{ song: Song | null; pending: number; lastTime: number | null }>({ song: null, pending: 0, lastTime: null });
   useEffect(() => {
     abLoopRef.current = abLoop;
   }, [abLoop]);
@@ -220,6 +223,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audioRef.current = audio;
 
     const onTimeUpdate = () => {
+      const listened = listenedRef.current;
+      if (listened.song && listened.lastTime !== null && !audio.paused) {
+        const delta = audio.currentTime - listened.lastTime;
+        if (delta > 0 && delta <= 2.5) listened.pending += delta;
+        if (listened.pending >= 5) {
+          addListenedSeconds(listened.song, listened.pending);
+          listened.pending = 0;
+        }
+      }
+      listened.lastTime = audio.currentTime;
       const loop = abLoopRef.current;
       if (loop && loop.b !== null && audio.currentTime >= loop.b) {
         audio.currentTime = loop.a;
@@ -313,17 +326,30 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.load();
       return;
     }
-    if (audio.getAttribute("src") !== currentSong.audioUrl) {
-      audio.src = currentSong.audioUrl;
-      audio.load();
-    }
-    if (isPlaying) {
-      void audio.play().catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError("Couldn't play this song — the audio file may be unavailable.");
+    let cancelled = false;
+    void (async () => {
+      const source = isLocalImportedSong(currentSong)
+        ? await resolveLocalAudioUrl(currentSong)
+        : currentSong.audioUrl;
+      if (cancelled) return;
+      if (!source) {
+        setError("This imported file is no longer stored in this browser. Import it again from Library.");
         setIsPlaying(false);
-      });
-    }
+        return;
+      }
+      if (audio.getAttribute("src") !== source) {
+        audio.src = source;
+        audio.load();
+      }
+      if (isPlaying) {
+        void audio.play().catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          setError("Couldn't play this song — the audio file may be unavailable.");
+          setIsPlaying(false);
+        });
+      }
+    })();
+    return () => { cancelled = true; };
   }, [currentSong, isPlaying]);
 
   // Practice speed applies to the audio element immediately.
@@ -343,7 +369,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // Pause as soon as playback is toggled off.
   useEffect(() => {
-    if (!isPlaying) audioRef.current?.pause();
+    if (!isPlaying) {
+      audioRef.current?.pause();
+      const listened = listenedRef.current;
+      if (listened.song && listened.pending > 0) {
+        addListenedSeconds(listened.song, listened.pending);
+        listened.pending = 0;
+      }
+      listened.lastTime = null;
+    }
   }, [isPlaying]);
 
   // Recently Played: record each song once when it starts playing.
@@ -352,6 +386,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (isPlaying && currentSong && lastRecordedRef.current !== currentSong.id) {
       lastRecordedRef.current = currentSong.id;
       recordPlay(currentSong);
+      recordPlayStart(currentSong);
+      listenedRef.current = { song: currentSong, pending: 0, lastTime: null };
     }
     if (!isPlaying) lastRecordedRef.current = null;
   }, [isPlaying, currentSong]);
@@ -393,7 +429,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setEqNote("Play a song first, then choose an equalizer preset.");
         return;
       }
-      if (!eqRef.current) {
+      if (!eqRef.current && !isLocalImportedSong(currentSong)) {
         try {
           const probe = await fetch(currentSong.audioUrl, {
             method: "GET",
@@ -438,6 +474,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       }
       const eq = eqRef.current;
+      if (!eq) {
+        setEqNote(
+          "Equalizer is not available for imported device files, so playback stays Flat.",
+        );
+        setEqPresetState("flat");
+        return;
+      }
       if (eq.ctx.state === "suspended") await eq.ctx.resume().catch(() => undefined);
       EQ_GAINS[preset].forEach((gain, i) => {
         eq.filters[i].gain.value = gain;
@@ -532,6 +575,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.currentTime = target;
     setCurrentTime(target);
   }, []);
+
+  const setLoopMode = useCallback((mode: LoopMode) => setLoop(mode), []);
 
   const toggleLoop = useCallback(() => {
     setLoop((prev) => (prev === "off" ? "all" : prev === "all" ? "one" : "off"));
@@ -670,6 +715,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       prev,
       seek,
       toggleLoop,
+      setLoopMode,
       toggleShuffle,
       clearQueue,
       speed,
@@ -705,6 +751,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       prev,
       seek,
       toggleLoop,
+      setLoopMode,
       toggleShuffle,
       clearQueue,
       speed,

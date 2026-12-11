@@ -3,6 +3,7 @@
 // the fetch is blocked (e.g. CORS on a provider URL) the audio
 // is opened in a new tab instead, so the user can still save it.
 import type { Song } from "@/lib/ai/types";
+import { getLocalAudioBlob, isLocalImportedSong, localAudioIdForSong, resolveLocalAudioUrl } from "@/lib/localAudio";
 
 function safeFileName(title: string, ext: string): string {
   const base =
@@ -35,6 +36,7 @@ export function downloadTextFile(filename: string, text: string, mime = "text/pl
  * have expired); everything else uses the provider URL.
  */
 export async function resolveAudioUrl(song: Song): Promise<string | null> {
+  if (isLocalImportedSong(song)) return resolveLocalAudioUrl(song);
   if (song.source === "db" && song.audioPath) {
     try {
       const res = await fetch(`/api/songs/${song.id}/stream`);
@@ -56,9 +58,15 @@ export type Mp3DownloadResult = "saved" | "opened" | "failed";
  * engine returns WAV; deAPI returns MP3. Never mislabel one as
  * the other.
  */
-export function audioExtension(song: Song): "wav" | "mp3" {
-  const source = `${song.audioPath ?? ""} ${song.audioUrl ?? ""}`;
-  return /\.wav(\?|\s|$)/i.test(source) ? "wav" : "mp3";
+export function audioExtension(song: Song): string {
+  const source = `${song.localFileName ?? ""} ${song.audioPath ?? ""} ${song.audioUrl ?? ""}`;
+  const match = source.match(/\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm)(?:\?|\s|$)/i);
+  if (match) return match[1].toLowerCase();
+  if (song.localMimeType?.includes("wav")) return "wav";
+  if (song.localMimeType?.includes("ogg")) return "ogg";
+  if (song.localMimeType?.includes("flac")) return "flac";
+  if (song.localMimeType?.includes("mp4") || song.localMimeType?.includes("m4a")) return "m4a";
+  return "mp3";
 }
 
 /** Button label that matches the real file format. */
@@ -68,6 +76,13 @@ export function downloadAudioLabel(song: Song): string {
 
 /** Download the audio file. Returns how it ended, honestly. */
 export async function downloadMp3(song: Song): Promise<Mp3DownloadResult> {
+  const localId = localAudioIdForSong(song);
+  if (localId) {
+    const blob = await getLocalAudioBlob(localId);
+    if (!blob) return "failed";
+    downloadBlob(blob, song.localFileName || safeFileName(song.title, audioExtension(song)));
+    return "saved";
+  }
   const url = await resolveAudioUrl(song);
   if (!url) return "failed";
   const filename = safeFileName(song.title, audioExtension(song));

@@ -26,6 +26,11 @@ export type Song = {
   audioUrl: string | null;
   /** Supabase Storage path, when the audio was copied into the library. */
   audioPath: string | null;
+  /** IndexedDB key for an audio file imported from this device. */
+  localAudioId?: string | null;
+  /** Original imported file name/type, for honest download labels. */
+  localFileName?: string | null;
+  localMimeType?: string | null;
   coverUrl: string | null;
   /** Synced lyrics in LRC format, when the provider supplies them. */
   lrc: string | null;

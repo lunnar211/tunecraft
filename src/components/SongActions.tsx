@@ -27,6 +27,7 @@ import {
   type SubmitOutcome,
 } from "@/lib/jobQueue";
 import { downloadAudioLabel, downloadMp3 } from "@/lib/downloads";
+import { isLocalImportedSong } from "@/lib/localAudio";
 import { usePlayer } from "@/lib/player";
 import { useSongJob } from "@/lib/useSongJob";
 import { coverArtDataUrl, downloadCoverArt } from "@/lib/coverArt";
@@ -87,7 +88,8 @@ export function SongActions({
   const [copied, setCopied] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
 
-  const ready = song.status === "ready" && Boolean(song.audioUrl);
+  const localImport = isLocalImportedSong(song);
+  const ready = song.status === "ready" && Boolean(song.audioUrl) && !localImport;
 
   async function submit(mode: "cover" | "repaint", isResubmit = false) {
     if ((submitting && !isResubmit) || !song.audioUrl) return;
@@ -232,8 +234,9 @@ export function SongActions({
       </div>
       {!ready && song.status === "ready" && (
         <p className="mt-2 text-xs text-muted">
-          Remix and Fix need the song audio link, which this song does not
-          have yet.
+          {localImport
+            ? "Remix and Fix need an online song link. Imported device files stay private in this browser, so they are not uploaded for remix."
+            : "Remix and Fix need the song audio link, which this song does not have yet."}
         </p>
       )}
 
