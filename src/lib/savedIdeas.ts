@@ -18,19 +18,30 @@ export function subscribeIdeas(listener: () => void): () => void {
   };
 }
 
+// useSyncExternalStore requires getSnapshot to return a cached
+// value: a fresh array on every call makes React re-render
+// forever and crash the page. Cache the parsed list and only
+// rebuild it when the stored string actually changes.
+const EMPTY_IDEAS: SavedIdea[] = [];
+let cachedRaw: string | null | undefined;
+let cachedIdeas: SavedIdea[] = EMPTY_IDEAS;
+
 export function getIdeas(): SavedIdea[] {
-  if (typeof window === "undefined") return [];
+  if (typeof window === "undefined") return EMPTY_IDEAS;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as SavedIdea[]) : [];
+    if (raw === cachedRaw) return cachedIdeas;
+    cachedRaw = raw;
+    cachedIdeas = raw ? (JSON.parse(raw) as SavedIdea[]) : EMPTY_IDEAS;
+    return cachedIdeas;
   } catch {
-    return [];
+    return EMPTY_IDEAS;
   }
 }
 
 /** Server snapshot: no saved ideas during prerender. */
 export function getServerIdeas(): SavedIdea[] {
-  return [];
+  return EMPTY_IDEAS;
 }
 
 export function saveIdea(text: string): void {

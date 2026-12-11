@@ -21,19 +21,30 @@ export function subscribeSessionSongs(listener: () => void): () => void {
   };
 }
 
+// useSyncExternalStore requires getSnapshot to return a cached
+// value: a fresh array on every call makes React re-render
+// forever and crash the page. Cache the parsed list and only
+// rebuild it when the stored string actually changes.
+const EMPTY_SONGS: Song[] = [];
+let cachedRaw: string | null | undefined;
+let cachedSongs: Song[] = EMPTY_SONGS;
+
 export function getSessionSongs(): Song[] {
-  if (typeof window === "undefined") return [];
+  if (typeof window === "undefined") return EMPTY_SONGS;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Song[]) : [];
+    if (raw === cachedRaw) return cachedSongs;
+    cachedRaw = raw;
+    cachedSongs = raw ? (JSON.parse(raw) as Song[]) : EMPTY_SONGS;
+    return cachedSongs;
   } catch {
-    return [];
+    return EMPTY_SONGS;
   }
 }
 
 /** Server snapshot: no session songs during prerender. */
 export function getServerSessionSongs(): Song[] {
-  return [];
+  return EMPTY_SONGS;
 }
 
 export function saveSessionSong(song: Song): void {
