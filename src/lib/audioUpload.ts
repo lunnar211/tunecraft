@@ -52,10 +52,23 @@ export async function validateAudioFile(
     );
   }
   const safeExt = allowedExts?.includes(ext) ? ext : (allowedExts?.[0] ?? ext);
+  // Some clients send application/octet-stream; derive the real
+  // mime type from the extension so downstream AI calls work.
+  const EXT_MIME: Record<string, string> = {
+    mp3: "audio/mpeg",
+    wav: "audio/wav",
+    m4a: "audio/mp4",
+    mp4: "audio/mp4",
+    ogg: "audio/ogg",
+    oga: "audio/ogg",
+    webm: "audio/webm",
+    flac: "audio/flac",
+    aac: "audio/aac",
+  };
   return {
     bytes: await file.arrayBuffer(),
     filename: `voice.${safeExt}`,
-    mimeType: mimeType || "audio/mpeg",
+    mimeType: allowedExts ? mimeType : (EXT_MIME[safeExt] ?? "audio/mpeg"),
   };
 }
 
