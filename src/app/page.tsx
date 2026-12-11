@@ -264,6 +264,14 @@ export default function Home() {
             <Link href="/explore" className="transition-colors duration-200 hover:text-foreground">
               Explore
             </Link>
+            <a
+              href="https://www.youtube.com/@LearnAndEarn101YT"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition-colors duration-200 hover:text-foreground"
+            >
+              TuneCraft Music on YouTube
+            </a>
           </span>
         </div>
       </footer>
