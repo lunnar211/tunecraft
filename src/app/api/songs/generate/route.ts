@@ -8,7 +8,7 @@ import {
   buildMusicPrompt,
   getMusicProvider,
   MUSIC_UNAVAILABLE_MESSAGE,
-  musicUnavailableMessage,
+  MusicProviderError,
 } from "@/lib/ai/music";
 import { isMusicAvailable } from "@/lib/ai/config";
 import type { Song, SongGenerationInput, SongVoice } from "@/lib/ai/types";
@@ -157,12 +157,9 @@ function titleFromIdea(idea: string): string {
 }
 
 export async function POST(req: Request) {
-  // No working free music service exists yet (see
-  // src/lib/ai/music.ts). Answer honestly BEFORE touching the
-  // database, so no failed rows pile up in anyone's library.
-  // The rest of this route is the wiring for the day a real
-  // provider plugs in — it runs only when isMusicAvailable()
-  // returns true.
+  // Without DEAPI_API_KEY there is no provider to call. Answer
+  // honestly BEFORE touching the database, so no failed rows
+  // pile up in anyone's library.
   if (!isMusicAvailable()) {
     return Response.json(
       { error: "unavailable", message: MUSIC_UNAVAILABLE_MESSAGE },
@@ -288,10 +285,13 @@ export async function POST(req: Request) {
     let taskId: string;
     try {
       ({ taskId } = await provider.createTask(input));
-    } catch {
+    } catch (err) {
       // The job never started: mark the row failed with the honest
       // reason and tell the browser the service is unavailable.
-      const message = musicUnavailableMessage();
+      const message =
+        err instanceof MusicProviderError
+          ? err.message
+          : MUSIC_UNAVAILABLE_MESSAGE;
       await supabase
         .from("songs")
         .update({ status: "failed", error: message })
@@ -322,9 +322,15 @@ export async function POST(req: Request) {
   let taskId: string;
   try {
     ({ taskId } = await provider.createTask(input));
-  } catch {
+  } catch (err) {
     return Response.json(
-      { error: "service_unavailable", message: musicUnavailableMessage() },
+      {
+        error: "service_unavailable",
+        message:
+          err instanceof MusicProviderError
+            ? err.message
+            : MUSIC_UNAVAILABLE_MESSAGE,
+      },
       { status: 503 },
     );
   }

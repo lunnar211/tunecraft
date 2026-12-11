@@ -394,9 +394,8 @@ function CreateForm() {
     <div className="mx-auto max-w-2xl">
       <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">Create a song</h1>
       <p className="mt-2 text-muted">
-        Describe your song in one line, or write it your way in Custom mode. AI lyrics work
-        today; song generation is not available yet — no working free music service has been
-        found — but your ideas are always saved, never lost.
+        Describe your song in one line, or write it your way in Custom mode. Press Generate
+        and TuneCraft makes the song for you — your ideas are always saved, never lost.
       </p>
 
       {/* Daily limit */}
