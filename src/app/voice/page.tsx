@@ -38,6 +38,12 @@ import {
   playTone,
   type DetectedPitch,
 } from "@/lib/webaudio";
+import {
+  createRecorder,
+  extensionForMime,
+  micErrorMessage,
+  requestMicStream,
+} from "@/lib/mic";
 
 const inputClass =
   "w-full rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none transition-colors duration-200 placeholder:text-muted focus:border-violet-accent";
@@ -75,11 +81,10 @@ function PitchPractice() {
   async function start() {
     setError(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-      });
+      const stream = await requestMicStream(true);
       streamRef.current = stream;
       const ctx = audioContext();
+      await ctx.resume().catch(() => undefined);
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 2048;
@@ -92,9 +97,9 @@ function PitchPractice() {
         rafRef.current = requestAnimationFrame(tick);
       };
       tick();
-    } catch {
+    } catch (err) {
       setError(
-        "Microphone permission was not given. You can still tap the notes below to hear them and sing along.",
+        `${micErrorMessage(err)} You can still tap the notes below to hear them and sing along.`,
       );
     }
   }
@@ -215,6 +220,7 @@ function VoiceContent() {
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [title, setTitle] = useState("");
   const [idea, setIdea] = useState("");
@@ -232,8 +238,10 @@ function VoiceContent() {
   const [downloadNote, setDownloadNote] = useState<string | null>(null);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number>(0);
+  const stopSafetyRef = useRef<number>(0);
 
   useEffect(() => {
     return () => {
@@ -253,47 +261,89 @@ function VoiceContent() {
     setNotice(null);
   }
 
+  function finishRecording() {
+    window.clearInterval(timerRef.current);
+    window.clearTimeout(stopSafetyRef.current);
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    setRecording(false);
+    setStarting(false);
+    const type = recorderRef.current?.mimeType || "audio/webm";
+    const blob = new Blob(chunksRef.current, { type });
+    if (blob.size === 0) {
+      setNotice(
+        "The recording came out empty. Check the microphone permission, sing close to the phone, and try again.",
+      );
+      return;
+    }
+    setAudio(
+      new File([blob], `my-voice.${extensionForMime(type)}`, { type }),
+    );
+  }
+
   async function startRecording() {
+    if (recording || starting) return;
     setNotice(null);
+    setStarting(true);
+    let stream: MediaStream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-      });
-      const recorder = new MediaRecorder(stream);
+      stream = await requestMicStream();
+    } catch (err) {
+      setStarting(false);
+      setNotice(
+        `${micErrorMessage(err)} You can upload an audio file instead.`,
+      );
+      return;
+    }
+    try {
+      const recorder = createRecorder(stream);
+      streamRef.current = stream;
       chunksRef.current = [];
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) chunksRef.current.push(event.data);
       };
-      recorder.onstop = () => {
+      recorder.onstop = finishRecording;
+      recorder.onerror = () => {
+        window.clearInterval(timerRef.current);
         stream.getTracks().forEach((track) => track.stop());
-        const type = recorder.mimeType || "audio/webm";
-        const ext = type.includes("mp4")
-          ? "m4a"
-          : type.includes("ogg")
-            ? "ogg"
-            : "webm";
-        const blob = new Blob(chunksRef.current, { type });
-        setAudio(new File([blob], `my-voice.${ext}`, { type }));
+        setRecording(false);
+        setStarting(false);
+        setNotice(
+          "Recording stopped with an error. Please try again, or upload an audio file instead.",
+        );
       };
       recorderRef.current = recorder;
-      recorder.start();
+      recorder.start(250);
       setRecording(true);
+      setStarting(false);
       setRecordSeconds(0);
-      timerRef.current = window.setInterval(
-        () => setRecordSeconds((prev) => prev + 1),
-        1000,
-      );
-    } catch {
-      setNotice(
-        "Microphone permission was not given. You can upload an audio file instead.",
-      );
+      timerRef.current = window.setInterval(() => {
+        setRecordSeconds((prev) => {
+          if (prev + 1 >= 180) stopRecording();
+          return prev + 1;
+        });
+      }, 1000);
+    } catch (err) {
+      stream.getTracks().forEach((track) => track.stop());
+      setStarting(false);
+      setNotice(micErrorMessage(err));
     }
   }
 
   function stopRecording() {
-    window.clearInterval(timerRef.current);
-    setRecording(false);
-    recorderRef.current?.stop();
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state === "inactive") {
+      finishRecording();
+      return;
+    }
+    try {
+      recorder.stop();
+    } catch {
+      finishRecording();
+      return;
+    }
+    // Safety: never leave the button stuck if onstop does not fire.
+    stopSafetyRef.current = window.setTimeout(finishRecording, 2000);
   }
 
   async function handleSubmit(isResubmit = false) {
@@ -409,17 +459,26 @@ function VoiceContent() {
                 onClick={stopRecording}
                 className="inline-flex items-center gap-2 rounded-xl bg-red-500 px-5 py-3 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90"
               >
+                <span
+                  aria-hidden
+                  className="h-2.5 w-2.5 animate-pulse rounded-full bg-white"
+                />
                 <Square className="h-4 w-4" aria-hidden />
                 Stop recording ({recordSeconds}s)
               </button>
             ) : (
               <button
                 type="button"
+                disabled={starting}
                 onClick={() => void startRecording()}
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-brand px-5 py-3 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-brand px-5 py-3 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <Mic className="h-4 w-4" aria-hidden />
-                Record my singing
+                {starting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                ) : (
+                  <Mic className="h-4 w-4" aria-hidden />
+                )}
+                {starting ? "Waiting for mic permission…" : "Record my singing"}
               </button>
             )}
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-surface-2 px-5 py-3 text-sm font-semibold transition-colors duration-200 hover:text-foreground">

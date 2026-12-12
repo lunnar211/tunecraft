@@ -14,6 +14,7 @@ import {
   playTone,
   type DetectedPitch,
 } from "@/lib/webaudio";
+import { micErrorMessage, requestMicStream } from "@/lib/mic";
 
 // ---------------------------------------------------------------------
 // Synthesized drums
@@ -343,11 +344,10 @@ export function Tuner() {
   async function start() {
     setError(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-      });
+      const stream = await requestMicStream(true);
       streamRef.current = stream;
       const ctx = audioContext();
+      await ctx.resume().catch(() => undefined);
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 4096;
@@ -360,9 +360,9 @@ export function Tuner() {
         rafRef.current = requestAnimationFrame(tick);
       };
       tick();
-    } catch {
+    } catch (err) {
       setError(
-        "Microphone permission was not given. You can still tap the string buttons to hear the correct notes and tune by ear.",
+        `${micErrorMessage(err)} You can still tap the string buttons to hear the correct notes and tune by ear.`,
       );
     }
   }

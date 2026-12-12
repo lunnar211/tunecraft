@@ -6,8 +6,15 @@
 /** Decode an audio File/Blob into an AudioBuffer. */
 export async function decodeAudioFile(file: Blob): Promise<AudioBuffer> {
   const bytes = await file.arrayBuffer();
-  const ctx = new AudioContext();
+  const Ctor =
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext: typeof AudioContext })
+      .webkitAudioContext;
+  const ctx = new Ctor();
   try {
+    // Phones can start the context suspended; resume so decoding
+    // of webm (Android) / mp4 (iPhone) recordings works.
+    await ctx.resume().catch(() => undefined);
     return await ctx.decodeAudioData(bytes);
   } finally {
     void ctx.close().catch(() => undefined);
@@ -62,8 +69,40 @@ export function audioBufferToWav(buffer: AudioBuffer): Blob {
 export async function toAiMp3(
   file: Blob,
   maxSeconds = 180,
-): Promise<{ blob: Blob; seconds: number; trimmed: boolean }> {
-  const decoded = await decodeAudioFile(file);
+): Promise<{
+  blob: Blob;
+  filename: string;
+  seconds: number;
+  trimmed: boolean;
+  converted: boolean;
+}> {
+  let decoded: AudioBuffer;
+  try {
+    decoded = await decodeAudioFile(file);
+  } catch {
+    // Some phones cannot decode their own recording format in
+    // WebAudio. Upload the original file instead of failing —
+    // Whisper accepts webm/mp4/m4a/ogg directly.
+    const type = (file.type || "audio/webm").toLowerCase();
+    const ext = type.includes("mp4") || type.includes("m4a")
+      ? "m4a"
+      : type.includes("ogg")
+        ? "ogg"
+        : type.includes("mpeg") || type.includes("mp3")
+          ? "mp3"
+          : type.includes("wav")
+            ? "wav"
+            : type.includes("aac")
+              ? "aac"
+              : "webm";
+    return {
+      blob: file,
+      filename: `clip.${ext}`,
+      seconds: 0,
+      trimmed: false,
+      converted: false,
+    };
+  }
   const seconds = Math.min(decoded.duration, maxSeconds);
   const sampleRate = 16000;
   const offline = new OfflineAudioContext(
@@ -94,8 +133,10 @@ export async function toAiMp3(
   if (flushed.length > 0) chunks.push(flushed);
   return {
     blob: new Blob(chunks as BlobPart[], { type: "audio/mpeg" }),
+    filename: "clip.mp3",
     seconds: Math.round(seconds),
     trimmed: decoded.duration > maxSeconds + 1,
+    converted: true,
   };
 }
 

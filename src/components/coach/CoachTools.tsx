@@ -22,6 +22,7 @@ import {
   subscribeCoach,
   voiceTypeEstimate,
 } from "@/lib/coachData";
+import { MicError, micErrorMessage, requestMicStream } from "@/lib/mic";
 
 const buttonClass =
   "inline-flex items-center gap-2 rounded-xl bg-gradient-brand px-5 py-3 text-sm font-semibold text-white transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40";
@@ -32,10 +33,11 @@ const inputClass =
 
 // --- microphone pitch hook -------------------------------------------
 
-type MicState = "idle" | "listening" | "denied" | "unsupported";
+type MicState = "idle" | "starting" | "listening" | "denied" | "unsupported";
 
 function useMicPitch(onPitch: (pitch: DetectedPitch | null) => void) {
   const [state, setState] = useState<MicState>("idle");
+  const [message, setMessage] = useState("");
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
   const callbackRef = useRef(onPitch);
@@ -51,16 +53,14 @@ function useMicPitch(onPitch: (pitch: DetectedPitch | null) => void) {
   }
 
   async function start() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setState("unsupported");
-      return;
-    }
+    if (state === "starting" || state === "listening") return;
+    setState("starting");
+    setMessage("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false },
-      });
+      const stream = await requestMicStream(true);
       streamRef.current = stream;
       const ctx = audioContext();
+      await ctx.resume().catch(() => undefined);
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 4096;
@@ -73,8 +73,13 @@ function useMicPitch(onPitch: (pitch: DetectedPitch | null) => void) {
         rafRef.current = requestAnimationFrame(tick);
       };
       tick();
-    } catch {
-      setState("denied");
+    } catch (err) {
+      setMessage(micErrorMessage(err));
+      setState(
+        err instanceof MicError && err.kind === "unsupported"
+          ? "unsupported"
+          : "denied",
+      );
     }
   }
 
@@ -85,24 +90,25 @@ function useMicPitch(onPitch: (pitch: DetectedPitch | null) => void) {
     };
   }, []);
 
-  return { state, start, stop };
+  return { state, message, start, stop };
 }
 
-function MicNotice({ state }: { state: MicState }) {
+function MicNotice({ state, message }: { state: MicState; message?: string }) {
   if (state === "denied") {
     return (
       <p role="status" className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm">
-        Microphone permission was not given, so live pitch cannot
-        listen. Allow the microphone in your browser settings, then
-        press Start again. Everything else on this page still works.
+        {message ||
+          "Microphone permission was not given, so live pitch cannot listen. Allow the microphone in your settings, then press Start again."}{" "}
+        Everything else on this page still works.
       </p>
     );
   }
   if (state === "unsupported") {
     return (
       <p role="status" className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm">
-        This browser does not support microphone listening. Try
-        Chrome or Edge, or use the warm-up and plans without the mic.
+        {message ||
+          "This browser does not support microphone listening. Try Chrome, Safari, or the TuneCraft app."}{" "}
+        The warm-up and plans work without the mic.
       </p>
     );
   }
@@ -507,8 +513,16 @@ export function PitchPractice() {
           </select>
         </label>
         {mic.state !== "listening" ? (
-          <button type="button" onClick={startSession} className={buttonClass}>
-            <Mic className="h-4 w-4" aria-hidden /> Start singing
+          <button
+            type="button"
+            onClick={startSession}
+            disabled={mic.state === "starting"}
+            className={buttonClass}
+          >
+            <Mic className="h-4 w-4" aria-hidden />{" "}
+            {mic.state === "starting"
+              ? "Waiting for mic permission…"
+              : "Start singing"}
           </button>
         ) : (
           <button type="button" onClick={finishSession} className={ghostButtonClass}>
@@ -517,7 +531,7 @@ export function PitchPractice() {
         )}
       </div>
 
-      <MicNotice state={mic.state} />
+      <MicNotice state={mic.state} message={mic.message} />
 
       <div className="mt-5 flex flex-wrap gap-2" aria-label="Scale progress">
         {labels.map((label, i) => (
@@ -674,7 +688,7 @@ export function RangeFinder() {
           </button>
         )}
       </div>
-      <MicNotice state={mic.state} />
+      <MicNotice state={mic.state} message={mic.message} />
       <p role="status" className="mt-3 text-sm">
         {mode
           ? live
