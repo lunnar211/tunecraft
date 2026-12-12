@@ -156,3 +156,24 @@ npm run lint                 # code check
 - Never put API keys in browser code or in GitHub. Keys live only in env vars.
 - Voice features will only ever use your own voice, with your own live consent. No cloning real singers or other people.
 - Storage buckets for song audio are created in the Supabase dashboard in Phase 2/3, not in SQL. See the note at the top of `supabase/migrations/0001_init.sql`.
+
+## Optional analytics + error tracking (free, off by default)
+
+Two open-source tools from Dipesh's video are wired in but stay
+completely off until their env vars are set in Vercel — no script,
+no network calls, no cookies:
+
+- **Umami** (cookieless visitor analytics): free account at
+  cloud.umami.is → add the website → paste its Website ID as
+  `NEXT_PUBLIC_UMAMI_WEBSITE_ID` in Vercel → redeploy. Optional
+  `NEXT_PUBLIC_UMAMI_HOST` for a self-hosted Umami later.
+- **GlitchTip** (error tracking, Sentry-compatible): free account
+  at app.glitchtip.com → create a project → paste its DSN as
+  `NEXT_PUBLIC_GLITCHTIP_DSN` in Vercel → redeploy. Reports hold
+  the error message, stack and page path only — never lyrics,
+  voice data, or anything a visitor typed.
+
+Same pattern can be copied to the other sites later (one env var
+per site in Vercel; Umami free cloud covers 1 website, so start
+with the site that matters most). Full plan:
+`~/workspace/your_files/open-source-tools-plan/Open-Source-Tools-Plan.md`.

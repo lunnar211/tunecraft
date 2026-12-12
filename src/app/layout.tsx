@@ -4,6 +4,7 @@ import "./globals.css";
 import { BRAND } from "@/lib/brand";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import UpdateChecker from "@/components/UpdateChecker";
+import Observability from "@/components/Observability";
 
 const sora = Sora({
   variable: "--font-sora",
@@ -59,6 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       >
         <ThemeProvider>{children}</ThemeProvider>
         <UpdateChecker />
+        <Observability />
       </body>
     </html>
   );

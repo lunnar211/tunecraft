@@ -531,6 +531,8 @@ function LibraryContent() {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={song.coverUrl}
+                        loading="lazy"
+                        decoding="async"
                         alt={`Cover art for ${song.title}`}
                         className="h-12 w-12 shrink-0 rounded-xl object-cover"
                       />

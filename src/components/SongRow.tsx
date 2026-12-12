@@ -66,6 +66,8 @@ export function SongRow({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={song.coverUrl}
+          loading="lazy"
+          decoding="async"
           alt=""
           className="hidden h-10 w-10 shrink-0 rounded-lg object-cover sm:block"
         />
