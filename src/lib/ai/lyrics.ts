@@ -1,6 +1,7 @@
 // TuneCraft Phase 2 — AI lyrics providers.
-// One adapter interface, so Gemini and Groq can be swapped or
-// replaced without rewriting the app. Keys stay server-side only:
+// One adapter interface, so Gemini, Groq and Experiential Labs
+// can be swapped or replaced without rewriting the app. Keys stay
+// server-side only:
 // they are read here from env vars and never logged or sent to
 // the browser.
 import {
@@ -9,6 +10,7 @@ import {
   groqApiKey,
   lyricsProviderOrder,
 } from "./config";
+import { explabsChatText } from "./text";
 import type { LyricsAction, LyricsInput, LyricsOutput } from "./types";
 
 export const MAX_TOPIC_LENGTH = 200;
@@ -358,15 +360,41 @@ export class GroqLyrics implements LyricsProvider {
   }
 }
 
+export class ExplabsLyrics implements LyricsProvider {
+  name = "explabs";
+
+  async generateLyrics(input: LyricsInput): Promise<LyricsOutput> {
+    const text = await explabsChatText(
+      [{ role: "user", content: generatePrompt(input) }],
+      maxTokensFor(input.length),
+    );
+    return parseLyricsOutput(text);
+  }
+
+  async transform(
+    action: LyricsAction,
+    content: string,
+    opts: { language?: string; targetLanguage?: string },
+  ): Promise<string> {
+    return explabsChatText(
+      [{ role: "user", content: transformPrompt(action, content, opts) }],
+      2000,
+    );
+  }
+}
+
 // --- fallback -------------------------------------------------------
 
-function providerFor(name: "gemini" | "groq"): LyricsProvider {
-  return name === "gemini" ? new GeminiLyrics() : new GroqLyrics();
+function providerFor(name: "gemini" | "groq" | "explabs"): LyricsProvider {
+  if (name === "gemini") return new GeminiLyrics();
+  if (name === "groq") return new GroqLyrics();
+  return new ExplabsLyrics();
 }
 
 /**
  * Try each configured provider in order (Gemini first, Groq as
- * fallback). Throws a clear Error only after every provider fails.
+ * fallback, Experiential Labs last). Throws a clear Error only
+ * after every provider fails.
  */
 export async function generateLyricsWithFallback(
   input: LyricsInput,

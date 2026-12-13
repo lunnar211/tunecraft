@@ -1,6 +1,7 @@
 // POST /api/studio/idea-lyrics — turn a spoken/sung idea
 // (transcript) into a full original lyrics draft. Free provider
-// chain: Gemini -> Groq -> OpenRouter/NVIDIA when keys are pasted.
+// chain: Gemini -> Groq -> Experiential Labs -> OpenRouter/
+// NVIDIA when keys are pasted.
 import { parseLyricsOutput } from "@/lib/ai/lyrics";
 import {
   generateTextWithFallback,
@@ -21,7 +22,8 @@ export async function POST(req: Request) {
       {
         error: "setup",
         message:
-          "AI lyrics need GEMINI_API_KEY or GROQ_API_KEY in Vercel.",
+          "AI lyrics need GEMINI_API_KEY, GROQ_API_KEY or " +
+          "EXPLABS_API_KEY in Vercel.",
       },
       { status: 503 },
     );

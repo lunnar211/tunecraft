@@ -1,5 +1,6 @@
-// AI singing instructor chat — Gemini first, Groq fallback, same
-// keys and pattern as the lyrics routes. Server only.
+// AI singing instructor chat — Gemini first, Groq fallback,
+// Experiential Labs last, same keys and pattern as the lyrics
+// routes. Server only.
 // The instructor is a friendly coach in simple English. It can
 // see the user's recent practice stats (sent from the browser)
 // to personalize feedback. No medical claims: sore voice means
@@ -10,6 +11,7 @@ import {
   groqApiKey,
   lyricsProviderOrder,
 } from "./config";
+import { explabsChatText } from "./text";
 
 export type CoachMessage = { role: "user" | "coach"; text: string };
 
@@ -200,7 +202,23 @@ async function askGroq(
   return text.trim();
 }
 
-/** Ask the instructor, Gemini first, Groq as fallback. */
+async function askExplabs(
+  messages: CoachMessage[],
+  stats: CoachStats,
+): Promise<string> {
+  return explabsChatText(
+    [
+      { role: "system", content: systemPrompt(stats) },
+      ...messages.map((message) => ({
+        role: message.role === "coach" ? ("assistant" as const) : ("user" as const),
+        content: message.text,
+      })),
+    ],
+    700,
+  );
+}
+
+/** Ask the instructor: Gemini, then Groq, then Experiential Labs. */
 export async function askCoachWithFallback(
   messages: CoachMessage[],
   stats: CoachStats,
@@ -212,9 +230,9 @@ export async function askCoachWithFallback(
   const failures: string[] = [];
   for (const name of order) {
     try {
-      return name === "gemini"
-        ? await askGemini(messages, stats)
-        : await askGroq(messages, stats);
+      if (name === "gemini") return await askGemini(messages, stats);
+      if (name === "groq") return await askGroq(messages, stats);
+      return await askExplabs(messages, stats);
     } catch (err) {
       failures.push(err instanceof Error ? err.message : "Unknown error.");
     }

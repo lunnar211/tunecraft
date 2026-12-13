@@ -115,6 +115,7 @@ In Vercel, open your project → **Settings** → **Environment Variables**, and
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase → Settings → API → Publishable key (starts with `sb_publishable_…`) |
 | `GEMINI_API_KEY` | Google AI Studio → https://aistudio.google.com/api-keys (free tier; makes AI lyrics work) |
 | `GROQ_API_KEY` | Groq console → https://console.groq.com/keys (free tier; lyrics fallback if Gemini fails) |
+| `EXPLABS_API_KEY` | Optional — Experiential Labs key; text fallback after Gemini/Groq (lyrics, coach, studio). `EXPLABS_MODEL` optional, default `experiential-medium` |
 | `GEMINI_MODEL` | Model name, e.g. `gemini-3.8-flash` (optional — this is the default) |
 | `HF_TOKEN` | Hugging Face → Settings → Access Tokens → create a **Read** token (free; makes song generation work) |
 | `HF_SPACE_URL` / `HF_SPACE_URLS` | Optional — override the free ACE-Step Space list (defaults built in) |
@@ -136,6 +137,8 @@ In Vercel, open **Deployments** and press **Redeploy** on the latest deployment.
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Sign-in and database access from the browser | `sb_publishable_…` |
 | `GEMINI_API_KEY` | AI lyrics (server only) | from Google AI Studio |
 | `GROQ_API_KEY` | AI lyrics fallback (server only) | from the Groq console |
+| `EXPLABS_API_KEY` | Optional text fallback after Gemini/Groq (server only) | from Experiential Labs |
+| `EXPLABS_MODEL` | Experiential Labs model name (optional) | `experiential-medium` |
 | `GEMINI_MODEL` | Lyrics model name (optional) | `gemini-3.8-flash` |
 
 Copy `.env.example` to `.env.local` for local work and fill in your own values. Never commit `.env.local` or any real key to GitHub.

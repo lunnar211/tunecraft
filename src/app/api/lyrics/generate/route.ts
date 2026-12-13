@@ -1,5 +1,6 @@
 // POST /api/lyrics/generate — write original lyrics with AI.
-// No sign-in needed. Gemini first, Groq as fallback (see lib/ai/lyrics).
+// No sign-in needed. Gemini first, Groq fallback, Experiential
+// Labs last (see lib/ai/lyrics).
 import { isLyricsConfigured } from "@/lib/ai/config";
 import {
   generateLyricsWithFallback,
@@ -15,7 +16,8 @@ export async function POST(req: Request) {
       {
         error: "setup",
         message:
-          "AI lyrics need a key. Add GEMINI_API_KEY or GROQ_API_KEY in Vercel.",
+          "AI lyrics need a key. Add GEMINI_API_KEY, GROQ_API_KEY or " +
+          "EXPLABS_API_KEY in Vercel.",
       },
       { status: 503 },
     );

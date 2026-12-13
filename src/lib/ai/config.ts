@@ -17,7 +17,7 @@ export function geminiModel(): string {
 }
 
 export function isLyricsConfigured(): boolean {
-  return Boolean(geminiApiKey() || groqApiKey());
+  return Boolean(geminiApiKey() || groqApiKey() || explabsApiKey());
 }
 
 export function deapiApiKey(): string {
@@ -87,11 +87,15 @@ export function isMusicAvailable(): boolean {
   return Boolean(hfToken() || deapiApiKey());
 }
 
-/** Which lyrics provider answers first. Gemini first, Groq as fallback. */
-export function lyricsProviderOrder(): ("gemini" | "groq")[] {
-  const order: ("gemini" | "groq")[] = [];
+/**
+ * Which text provider answers first. Gemini first, Groq as
+ * fallback, Experiential Labs last. Shared by lyrics and coach.
+ */
+export function lyricsProviderOrder(): ("gemini" | "groq" | "explabs")[] {
+  const order: ("gemini" | "groq" | "explabs")[] = [];
   if (geminiApiKey()) order.push("gemini");
   if (groqApiKey()) order.push("groq");
+  if (explabsApiKey()) order.push("explabs");
   return order;
 }
 
@@ -103,6 +107,9 @@ export function lyricsProviderOrder(): ("gemini" | "groq")[] {
  *   non-commercial). Used only as a voiceover fallback.
  * - OPENROUTER_API_KEY: ":free" models, 20 req/min, 50/day.
  * - NVIDIA_API_KEY: NIM free prototyping endpoints.
+ * - EXPLABS_API_KEY: Experiential Labs (OpenAI-compatible chat
+ *   completions at api.experientiallabs.ai/v1). Text fallback
+ *   after Gemini/Groq in lyrics, coach and studio text routes.
  */
 export function elevenLabsApiKey(): string {
   return process.env.ELEVENLABS_API_KEY ?? "";
@@ -122,4 +129,12 @@ export function nvidiaApiKey(): string {
 
 export function nvidiaModel(): string {
   return process.env.NVIDIA_MODEL ?? "meta/llama-3.3-70b-instruct";
+}
+
+export function explabsApiKey(): string {
+  return process.env.EXPLABS_API_KEY ?? "";
+}
+
+export function explabsModel(): string {
+  return process.env.EXPLABS_MODEL ?? "experiential-medium";
 }

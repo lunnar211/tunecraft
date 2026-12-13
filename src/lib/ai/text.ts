@@ -1,10 +1,13 @@
 // Generic free-text generation with a long fallback chain, so one
 // provider's free quota running out never stops a feature:
-// Gemini (free tier) -> Groq (free plan) -> OpenRouter ":free"
-// models (only if OPENROUTER_API_KEY is pasted in Vercel) ->
+// Gemini (free tier) -> Groq (free plan) -> Experiential Labs
+// (only if EXPLABS_API_KEY is pasted in Vercel) -> OpenRouter
+// ":free" models (only if OPENROUTER_API_KEY is pasted) ->
 // NVIDIA NIM free prototyping (only if NVIDIA_API_KEY is pasted).
 // Keys stay server-side only and are never logged.
 import {
+  explabsApiKey,
+  explabsModel,
   geminiApiKey,
   geminiModel,
   groqApiKey,
@@ -74,6 +77,57 @@ function chatText(data: unknown): string | null {
   return typeof content === "string" ? content : null;
 }
 
+export type ChatMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
+
+/**
+ * One OpenAI-compatible chat/completions call returning trimmed
+ * text. Shared by every OpenAI-style provider here and by the
+ * lyrics/coach Experiential Labs fallbacks, so the request shape,
+ * timeout and response parsing live in one place.
+ */
+export async function openAiChatText(opts: {
+  url: string;
+  apiKey: string;
+  model: string;
+  messages: ChatMessage[];
+  maxTokens: number;
+  providerName: string;
+  extraHeaders?: Record<string, string>;
+}): Promise<string> {
+  const data = await postJson(
+    opts.url,
+    { Authorization: `Bearer ${opts.apiKey}`, ...opts.extraHeaders },
+    {
+      model: opts.model,
+      messages: opts.messages,
+      temperature: 0.7,
+      max_tokens: opts.maxTokens,
+    },
+    opts.providerName,
+  );
+  const text = chatText(data);
+  if (!text?.trim()) throw new Error(`${opts.providerName} returned no text.`);
+  return text.trim();
+}
+
+/** Experiential Labs chat call (api.experientiallabs.ai/v1). */
+export function explabsChatText(
+  messages: ChatMessage[],
+  maxTokens: number,
+): Promise<string> {
+  return openAiChatText({
+    url: "https://api.experientiallabs.ai/v1/chat/completions",
+    apiKey: explabsApiKey(),
+    model: explabsModel(),
+    messages,
+    maxTokens,
+    providerName: "Experiential Labs",
+  });
+}
+
 type TextProvider = {
   name: string;
   available: () => boolean;
@@ -99,67 +153,52 @@ const PROVIDERS: TextProvider[] = [
   {
     name: "groq",
     available: () => Boolean(groqApiKey()),
-    run: async (prompt, maxTokens) => {
-      const data = await postJson(
-        "https://api.groq.com/openai/v1/chat/completions",
-        { Authorization: `Bearer ${groqApiKey()}` },
-        {
-          model: "openai/gpt-oss-120b",
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0.7,
-          max_tokens: maxTokens,
-        },
-        "Groq",
-      );
-      const text = chatText(data);
-      if (!text?.trim()) throw new Error("Groq returned no text.");
-      return text.trim();
-    },
+    run: (prompt, maxTokens) =>
+      openAiChatText({
+        url: "https://api.groq.com/openai/v1/chat/completions",
+        apiKey: groqApiKey(),
+        model: "openai/gpt-oss-120b",
+        messages: [{ role: "user", content: prompt }],
+        maxTokens,
+        providerName: "Groq",
+      }),
+  },
+  {
+    name: "explabs",
+    available: () => Boolean(explabsApiKey()),
+    run: (prompt, maxTokens) =>
+      explabsChatText([{ role: "user", content: prompt }], maxTokens),
   },
   {
     name: "openrouter",
     available: () => Boolean(openRouterApiKey()),
-    run: async (prompt, maxTokens) => {
-      const data = await postJson(
-        "https://openrouter.ai/api/v1/chat/completions",
-        {
-          Authorization: `Bearer ${openRouterApiKey()}`,
+    run: (prompt, maxTokens) =>
+      openAiChatText({
+        url: "https://openrouter.ai/api/v1/chat/completions",
+        apiKey: openRouterApiKey(),
+        // Router that picks an available zero-cost model.
+        model: "openrouter/free",
+        messages: [{ role: "user", content: prompt }],
+        maxTokens,
+        providerName: "OpenRouter",
+        extraHeaders: {
           "HTTP-Referer": "https://tunecraft-iota.vercel.app",
           "X-Title": "TuneCraft",
         },
-        {
-          // Router that picks an available zero-cost model.
-          model: "openrouter/free",
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0.7,
-          max_tokens: maxTokens,
-        },
-        "OpenRouter",
-      );
-      const text = chatText(data);
-      if (!text?.trim()) throw new Error("OpenRouter returned no text.");
-      return text.trim();
-    },
+      }),
   },
   {
     name: "nvidia",
     available: () => Boolean(nvidiaApiKey()),
-    run: async (prompt, maxTokens) => {
-      const data = await postJson(
-        "https://integrate.api.nvidia.com/v1/chat/completions",
-        { Authorization: `Bearer ${nvidiaApiKey()}` },
-        {
-          model: nvidiaModel(),
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0.7,
-          max_tokens: maxTokens,
-        },
-        "NVIDIA",
-      );
-      const text = chatText(data);
-      if (!text?.trim()) throw new Error("NVIDIA returned no text.");
-      return text.trim();
-    },
+    run: (prompt, maxTokens) =>
+      openAiChatText({
+        url: "https://integrate.api.nvidia.com/v1/chat/completions",
+        apiKey: nvidiaApiKey(),
+        model: nvidiaModel(),
+        messages: [{ role: "user", content: prompt }],
+        maxTokens,
+        providerName: "NVIDIA",
+      }),
   },
 ];
 

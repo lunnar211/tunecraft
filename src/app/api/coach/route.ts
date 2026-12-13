@@ -1,5 +1,6 @@
 // POST /api/coach — AI singing instructor chat. No sign-in
-// needed. Gemini first, Groq as fallback (see lib/ai/coach).
+// needed. Gemini first, Groq fallback, Experiential Labs last
+// (see lib/ai/coach).
 // The browser may send recent practice stats so feedback is
 // personal. Honest setup notice when no AI key is configured.
 import { isLyricsConfigured } from "@/lib/ai/config";
@@ -18,7 +19,8 @@ export async function POST(req: Request) {
         error: "setup",
         message:
           "The AI Instructor needs a key. The owner can add " +
-          "GEMINI_API_KEY or GROQ_API_KEY in Vercel. The warm-up, " +
+          "GEMINI_API_KEY, GROQ_API_KEY or EXPLABS_API_KEY in Vercel. " +
+          "The warm-up, " +
           "pitch practice and plans below work without it.",
       },
       { status: 503 },
