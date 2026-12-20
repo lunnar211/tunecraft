@@ -180,3 +180,7 @@ Same pattern can be copied to the other sites later (one env var
 per site in Vercel; Umami free cloud covers 1 website, so start
 with the site that matters most). Full plan:
 `~/workspace/your_files/open-source-tools-plan/Open-Source-Tools-Plan.md`.
+
+## Backend stack
+
+OpenCode, GitHub CI, Neon, Cloudflare, PostHog and Dodo Payments status, env vars and owner taps: see [docs/BACKEND-STACK.md](docs/BACKEND-STACK.md).
