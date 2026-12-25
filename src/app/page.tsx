@@ -276,7 +276,7 @@ export default function Home() {
       <footer className="border-t border-border">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-muted sm:flex-row">
           <span>
-            © 2026 {BRAND.name} — {BRAND.tagline}
+            © 2026 {BRAND.name} — {BRAND.tagline} Created and owned by Dipesh Karki from Nepal.
           </span>
           <span className="flex gap-6">
             <Link href="/terms" className="transition-colors duration-200 hover:text-foreground">

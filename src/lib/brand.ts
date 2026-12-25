@@ -7,8 +7,8 @@ export const BRAND = {
   name: "TuneCraft",
   tagline: "Craft your tune.",
   description:
-    "TuneCraft is an AI music studio. Write lyrics, generate songs, and sing in your own voice — all in one place.",
-  url: "https://tunecraft.vercel.app",
+    "TuneCraft is an AI music studio. Write lyrics, generate songs, and sing in your own voice — all in one place. Created and owned by Dipesh Karki from Nepal.",
+  url: "https://tunecraft-iota.vercel.app",
 } as const;
 
 export const ACCENT = {
